@@ -69,6 +69,7 @@
 
   /* ---------- loading ---------- */
   #screen-loading {
+    z-index: 8; /* di atas layar kota/peta selama loading reload singkat */
     align-items: center; justify-content: space-between; text-align: center; color: #fff;
     padding: calc(max(env(safe-area-inset-top, 0px), 12px) + 8px) 20px calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 18px);
     background: linear-gradient(180deg, rgba(13,61,82,.66) 0%, rgba(13,61,82,.08) 30%, rgba(13,61,82,.05) 52%, rgba(13,61,82,.72) 100%);
@@ -90,10 +91,10 @@
   #load-status { font-family: "Baloo 2", sans-serif; font-size: 18px; font-weight: 800; }
   #load-pct { font-family: "Baloo 2", sans-serif; font-size: 26px; font-weight: 800; color: #c22e20; }
   .load-bar { height: 24px; margin-top: 8px; border: 3px solid #173f4f; background: #dceef2; overflow: hidden; position: relative; }
-  #load-fill { height: 100%; width: 0%;
+  #load-fill { height: 100%; width: 3%;
     background: repeating-linear-gradient(90deg, #6fbf3f 0 16px, #57a639 16px 32px);
     box-shadow: inset 0 6px 0 rgba(255,255,255,.35), inset 0 -6px 0 rgba(0,0,0,.18);
-    transition: width .16s ease; position: relative; }
+    position: relative; }
   .load-stages { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
   .load-stages li { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900; color: #8aa3ac; }
   .load-stages li i { width: 13px; height: 13px; flex: 0 0 13px; border: 2.5px solid #8aa3ac; background: #fff; display: grid; place-items: center; font-style: normal; }
@@ -156,10 +157,14 @@
     padding: 8px 14px; min-height: 46px; font-size: 15px; }
   .chunk-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #173f4f; }
   .map-title { flex: 1; min-width: 0; }
+  /* judul kawasan TUNGGAL: bayangan hanya lembut menyebar, tanpa
+     salinan huruf solid bergeser yang terbaca sebagai judul dobel */
   .map-title h2 { margin: 0; font-family: "Baloo 2", sans-serif; color: #fff; font-size: clamp(22px, 5.5vw, 30px);
-    font-weight: 800; line-height: 1.14; padding-top: 2px; text-shadow: 0 3px 0 rgba(13,61,82,.75), 0 6px 14px rgba(13,61,82,.4); white-space: nowrap; }
-  .map-title p { margin: 3px 0 0; font-size: 12px; font-weight: 900; color: #fff;
-    text-shadow: 0 1px 0 rgba(13,61,82,.85), 0 2px 8px rgba(13,61,82,.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    font-weight: 800; line-height: 1.14; padding-top: 2px; text-shadow: 0 2px 10px rgba(13,61,82,.6); white-space: nowrap; }
+  .map-title p { margin: 3px 0 0; font-size: 12px; font-weight: 900; color: #fff; line-height: 1.25;
+    text-shadow: 0 1px 7px rgba(13,61,82,.65); white-space: normal; overflow: visible; }
+  #screen-city .map-title { background: rgba(23,63,79,.55); border: 3px solid rgba(255,255,255,.35);
+    padding: 5px 10px 6px; }
   #mode-chip { flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: .08em; color: #fff;
     background: #e23b2e; border: 3px solid #7c1d14; box-shadow: 0 4px 0 #7c1d14; padding: 9px 11px; }
   #compass { flex: 0 0 46px; width: 46px; height: 46px; border-radius: 50%; cursor: pointer; position: relative;
@@ -379,7 +384,7 @@
   .pick-head { text-align: center; margin: 14px 0 4px; }
   .pick-head h2 { margin: 0; font-family: "Baloo 2", sans-serif; font-weight: 800; color: #fff;
     font-size: clamp(30px, 7.5vw, 46px); line-height: 1;
-    text-shadow: 0 3px 0 #175a78, 0 6px 0 rgba(13,61,82,.55), 0 12px 24px rgba(8,40,60,.45); }
+    text-shadow: 0 3px 16px rgba(8,40,60,.55); }
   .pick-head p { display: inline-block; margin: 12px auto 0; padding: 6px 14px;
     background: rgba(13,61,82,.6); border: 2px solid rgba(255,255,255,.35);
     color: #fff; font-size: 13.5px; font-weight: 900; line-height: 1.45; }
@@ -433,11 +438,11 @@
     .pick-ava { width: 44px; height: 44px; font-size: 18px; }
     .pick-card b { font-size: 16px; }
     .pick-desc { font-size: 11.5px; }
-    /* keterangan di atas, di bawah judul kawasan; lebar dibatasi
-       supaya tidak menimpa minimap di kanan atas */
+    /* keterangan di kiri, di bawah tombol suara dan judul, lebar
+       dibatasi supaya tidak menimpa minimap di kanan atas */
     #city-toast { left: var(--safe-l); transform: translateY(-8px);
       width: calc(100vw - 168px); max-width: calc(100vw - 168px);
-      top: calc(var(--safe-t) + 58px); text-align: left;
+      top: calc(var(--safe-t) + 142px); text-align: left;
       font-size: 11.5px; line-height: 1.3; padding: 6px 8px; }
     #city-toast.on { transform: translateY(0); }
   }
@@ -613,13 +618,36 @@
   </div>
   <div>
     <div class="load-panel">
-      <div class="load-top"><span id="load-status">Menyiapkan dunia…</span><span id="load-pct">0%</span></div>
+      <div class="load-top"><span id="load-status">Menyiapkan dunia…</span><span id="load-pct">3%</span></div>
       <div class="load-bar"><div id="load-fill"></div></div>
       <ul class="load-stages" id="load-stages"></ul>
     </div>
     <p id="load-tip"></p>
   </div>
 </section>
+<script>
+/* Persen loading bergerak sejak layar pertama tampil, selagi
+   three.min.js dan skrip utama masih dimuat/diurai: mulai dari
+   angka kecil (3%) dan naik halus, tidak pernah diam di 0%.
+   Skrip utama mengambil alih dari nilai ini tanpa lompatan. */
+(function () {
+  var pct = document.getElementById("load-pct");
+  var fill = document.getElementById("load-fill");
+  var t0 = performance.now();
+  window.__mnLoad = { value: 3, raf: 0, stop: function () {
+    cancelAnimationFrame(window.__mnLoad.raf);
+  } };
+  function tick(now) {
+    var el = Math.max(0, (now - t0) / 1000);
+    var v = Math.max(3, Math.min(33, 3 + 30 * (1 - Math.exp(-el / 1.5))));
+    window.__mnLoad.value = v;
+    if (pct) pct.textContent = Math.floor(v) + "%";
+    if (fill) fill.style.width = v + "%";
+    window.__mnLoad.raf = requestAnimationFrame(tick);
+  }
+  window.__mnLoad.raf = requestAnimationFrame(tick);
+})();
+</script>
 
 <!-- MENU -->
 <section id="screen-menu" class="screen hidden">
@@ -731,7 +759,7 @@
     <button id="btn-city-menu" class="chunk-btn" type="button">Menu</button>
     <div class="map-title">
       <h2>Salatiga</h2>
-      <p id="city-subtitle">Alun-alun Pancasila · Stadion Kridanggo · Tugu Jam Tamansari</p>
+      <p id="city-subtitle">Alun-alun · Stadion · Tugu Jam</p>
     </div>
     <span id="city-mode-chip">MODE: MAIN</span>
   </div>
@@ -2665,15 +2693,20 @@
       camGoal.tx = wx(gxOf(111.3)); camGoal.tz = wz(gzOf(-7.55));
     }
   }
-  function showMenu() {
+  var bootLoadingHold = false; // loading reload singkat masih tampil
+  function showMenu(preserveSave) {
     ensureMapWorld();
     screen = "menu";
-    saveLastState("menu");
+    // menu awal sesudah loading TIDAK menimpa simpanan keadaan kota:
+    // reload berikutnya tetap bisa memulihkan posisi terakhir
+    if (!preserveSave) saveLastState("menu");
     setBgmScene("menu"); setPlayerGamelan(false);
     var mb1 = document.getElementById("btn-mute");
     mb1.classList.add("top-corner"); mb1.classList.remove("pick-corner");
-    scrLoading.classList.add("gone");
-    setTimeout(function () { scrLoading.classList.add("hidden"); }, 600);
+    if (!bootLoadingHold) {
+      scrLoading.classList.add("gone");
+      setTimeout(function () { scrLoading.classList.add("hidden"); }, 600);
+    }
     scrMenu.classList.remove("hidden");
     scrMap.classList.add("hidden");
     scrPick.classList.add("hidden");
@@ -3046,21 +3079,27 @@
      tidak lancip, tidak ada duri/segitiga/sliver. */
   function buildForkArcs() {
     var R = 5, forks = [];
+    var filleted = ROAD_SEGMENTS_RAW.map(function (seg, i) {
+      return filletPath(seg, ROAD_FILLET_R[i]);
+    });
     ROAD_NODES.forEach(function (node) {
-      var dirs = [];
-      ROAD_SEGMENTS_RAW.forEach(function (seg) {
+      var arms = [];
+      ROAD_SEGMENTS_RAW.forEach(function (seg, segIdx) {
         [0, seg.length - 1].forEach(function (idx) {
           var pt = seg[idx];
           if (Math.hypot(pt[0] - node[0], pt[1] - node[1]) > 0.6) return;
           var q = idx === 0 ? seg[1] : seg[seg.length - 2];
           var dx = q[0] - node[0], dz = q[1] - node[1];
           var len = Math.hypot(dx, dz) || 1;
-          dirs.push([dx / len, dz / len]);
+          arms.push({ d: [dx / len, dz / len], seg: segIdx, atStart: idx === 0 });
         });
       });
-      dirs.sort(function (a, b) { return Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]); });
-      for (var i = 0; i < dirs.length; i++) {
-        var d1 = dirs[i], d2 = dirs[(i + 1) % dirs.length];
+      arms.sort(function (a, b) {
+        return Math.atan2(a.d[1], a.d[0]) - Math.atan2(b.d[1], b.d[0]);
+      });
+      for (var i = 0; i < arms.length; i++) {
+        var arm1 = arms[i], arm2 = arms[(i + 1) % arms.length];
+        var d1 = arm1.d, d2 = arm2.d;
         var a1 = Math.atan2(d1[1], d1[0]), a2 = Math.atan2(d2[1], d2[0]);
         var theta = a2 - a1;
         while (theta <= 0) theta += Math.PI * 2;
@@ -3102,13 +3141,88 @@
           }
           return pts;
         }
-        function edgePt(tg, d) {
-          var back = Math.min(7, Math.max(2, tg.t * 0.7));
-          return [tg.pt[0] - d[0] * back, tg.pt[1] - d[1] * back];
+        /* Poligon hidung berlapis mengikuti KURVA TEPI JALAN SEBENARNYA
+           (offset garis tengah terfillet), bukan perpanjangan lurus
+           lengan: lengan yang membelok sebelum titik singgung busur
+           tidak lagi meninggalkan duri trotoar tipis di antara tepi
+           aspal sebenarnya dan busur. Tiap lapisan (bingkai luar,
+           trotoar, kanstin, aspal) adalah poligon busur + kurva tepi
+           kedua lengan + titik simpang, digambar dari luar ke dalam
+           sehingga lebar tiap pita konsisten mengelilingi hidung. */
+        function edgeCurve(arm, n0, offset, sMax) {
+          var path = filleted[arm.seg];
+          var pts = arm.atStart ? path : path.slice().reverse();
+          var out = [], acc = 0;
+          for (var pi = 0; pi < pts.length; pi++) {
+            if (pi > 0) acc += Math.hypot(pts[pi][0] - pts[pi - 1][0],
+                                          pts[pi][1] - pts[pi - 1][1]);
+            if (acc > sMax && pi > 0) {
+              var prevAcc = acc - Math.hypot(pts[pi][0] - pts[pi - 1][0],
+                                             pts[pi][1] - pts[pi - 1][1]);
+              var f = (sMax - prevAcc) / Math.max(0.001, acc - prevAcc);
+              var ix = pts[pi - 1][0] + (pts[pi][0] - pts[pi - 1][0]) * f;
+              var iz = pts[pi - 1][1] + (pts[pi][1] - pts[pi - 1][1]) * f;
+              var idx2 = pts[pi][0] - pts[pi - 1][0];
+              var idz2 = pts[pi][1] - pts[pi - 1][1];
+              var ilen = Math.hypot(idx2, idz2) || 1;
+              var inx = -idz2 / ilen, inz = idx2 / ilen;
+              if (inx * n0[0] + inz * n0[1] < 0) { inx = -inx; inz = -inz; }
+              out.push([ix + inx * offset, iz + inz * offset]);
+              break;
+            }
+            var pPrev = pts[Math.max(0, pi - 2)];
+            var pNext = pts[Math.min(pts.length - 1, pi + 2)];
+            var ddx = pNext[0] - pPrev[0], ddz = pNext[1] - pPrev[1];
+            var dlen = Math.hypot(ddx, ddz) || 1;
+            var nx = -ddz / dlen, nz = ddx / dlen;
+            if (nx * n0[0] + nz * n0[1] < 0) { nx = -nx; nz = -nz; }
+            out.push([pts[pi][0] + nx * offset, pts[pi][1] + nz * offset]);
+            if (acc >= sMax) break;
+          }
+          return out;
         }
-        forks.push({ asp: arc(R), kerb: arc(R - 0.35), grass: arc(R - 3.4),
-          border: arc(R - 3.75), // bingkai tepi luar trotoar 0,35 m
-          e1: edgePt(tg1, d1), e2: edgePt(tg2, d2), node: node });
+        function layeredPoly(arcR, offset) {
+          var sMax = Math.max(tg1.t, tg2.t) + 0.5;
+          var curve1 = edgeCurve(arm1, n1, offset, sMax);
+          var curve2 = edgeCurve(arm2, n2, offset, sMax);
+          /* Kurva tepi kedua lengan berpotongan di sudut hidung:
+             poligon dipotong di titik potong itu (bukan diteruskan
+             ke simpang, yang membuat poligon bersilangan). Bila kurva
+             tidak berpotongan (belokan tumpul), poligon lewat simpang. */
+          var cut1 = -1, cut2 = -1, cutPt = null;
+          for (var i1 = 1; i1 < curve1.length && !cutPt; i1++) {
+            for (var i2 = 1; i2 < curve2.length; i2++) {
+              var ax = curve1[i1 - 1][0], az = curve1[i1 - 1][1];
+              var bx = curve1[i1][0], bz = curve1[i1][1];
+              var cx = curve2[i2 - 1][0], cz = curve2[i2 - 1][1];
+              var dx = curve2[i2][0], dz = curve2[i2][1];
+              var den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx);
+              if (Math.abs(den) < 1e-9) continue;
+              var f1 = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den;
+              var f2 = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den;
+              if (f1 >= 0 && f1 <= 1 && f2 >= 0 && f2 <= 1) {
+                cut1 = i1; cut2 = i2;
+                cutPt = [ax + (bx - ax) * f1, az + (bz - az) * f1];
+                break;
+              }
+            }
+          }
+          if (!cutPt) {
+            return arc(arcR).concat(curve2.slice().reverse())
+              .concat([node]).concat(curve1);
+          }
+          return arc(arcR)
+            .concat(curve2.slice(cut2).reverse())
+            .concat([cutPt])
+            .concat(curve1.slice(cut1));
+        }
+        forks.push({
+          borderPoly: layeredPoly(R - 3.75, 9.25),
+          pavingPoly: layeredPoly(R - 3.4, 8.9),
+          kerbPoly: layeredPoly(R - 0.35, 5.85),
+          aspPoly: layeredPoly(R, 5.5),
+          node: node
+        });
       }
     });
     return forks;
@@ -3315,9 +3429,7 @@
   var forkCapPolys = null;
   function inForkCap(x, z) {
     if (!forkCapPolys)
-      forkCapPolys = FORK_ARCS.map(function (nose) {
-        return nose.asp.concat([nose.e2, nose.node, nose.e1]);
-      });
+      forkCapPolys = FORK_ARCS.map(function (nose) { return nose.aspPoly; });
     for (var i = 0; i < forkCapPolys.length; i++)
       if (pointInPoly(x, z, forkCapPolys[i])) return true;
     return false;
@@ -3635,7 +3747,8 @@
     }
     var geo = new THREE.ShapeGeometry(sh);
     geo.rotateX(-Math.PI / 2);
-    var mat = new THREE.MeshStandardMaterial({ color: color, roughness: rough || 0.95 });
+    var mat = new THREE.MeshStandardMaterial({ color: color, roughness: rough || 0.95,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     if (kind) mat.map = surfaceTex(kind);
     var m = new THREE.Mesh(geo, mat);
     m.position.y = y;
@@ -3702,8 +3815,9 @@
     geo.rotateX(-Math.PI / 2);
     var m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    m.position.set(x, 0.24, z);
+    m.position.set(x, 0.26, z);
     m.rotation.y = rotY;
+    m.renderOrder = 3; // label jalan selalu di atas permukaan jalan
     return m;
   }
   function cbox(parent, w, h, d, color, x, y, z, opts) {
@@ -3805,7 +3919,7 @@
     cityScene = new THREE.Scene();
     cityScene.background = new THREE.Color(0x9fdcef);
     cityScene.fog = new THREE.Fog(0xbfe6ef, 430, 1150);
-    cityCamera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 1300);
+    cityCamera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3, 1100);
     cityScene.add(new THREE.HemisphereLight(0xd8f4ff, 0x4a7a4e, 1.0));
     var csun = new THREE.DirectionalLight(0xfff2d8, 2.0);
     csun.position.set(-260, 300, -40);
@@ -3819,6 +3933,7 @@
     citySun = csun;
     csun.shadow.camera.near = 20; csun.shadow.camera.far = 900;
     csun.shadow.bias = -0.0006;
+    csun.shadow.normalBias = 0.5; // anti shadow-acne berkedip di tanah datar
     cityScene.add(csun);
     var cfill = new THREE.DirectionalLight(0xbfe3ff, 0.4);
     cfill.position.set(140, 90, -120);
@@ -4981,19 +5096,25 @@
       if (ROAD_CAPS[ri][0]) terminalPts.push(seg[0]);
       if (ROAD_CAPS[ri][1]) terminalPts.push(seg[seg.length - 1]);
     });
-    /* Dua kanvas permukaan jalan: barat (alun-alun + stadion) dan
-       timur (bundaran Tamansari + lengannya), yang timur 2 mm di
-       atas supaya sambungan Sudirman-Sukowati menyatu tanpa kedip.
-       Pola paving/aspal kedua kanvas dikunci ke koordinat dunia
-       yang sama (fase & skala identik), jadi sambungan dua kanvas
-       tidak menunjukkan garis pola dobel/bergeser. */
-    function paintRoadNetwork(indices, SIZE, centerX, centerZ, planeY) {
-      var PX = 4096, S = PX / SIZE;
+    /* Dua kanvas permukaan jalan yang KEDUANYA menggambar SELURUH
+       jaringan (semua ruas, hidung, marka), bertemu di seam lurus
+       x=130 yang hanya memotong ruas lurus Jl. Sukowati. Cara lama
+       membagi ruas per kanvas sehingga di belokan Sukowati-Sudirman
+       (180,65.9) pita trotoar kanvas timur menimpa aspal kanvas
+       barat: baji trotoar lancip + garis artefak melintasi aspal.
+       Sekarang kedua kanvas identik di daerah tumpang tindih seam
+       (lebar 1,2 m): skala & fase pola dikunci ke koordinat dunia
+       yang sama, kanvas timur 12 mm di atas barat supaya tidak
+       kedip sebidang, dan tidak ada garis sambungan terlihat. */
+    var ALL_ROAD_INDICES = ROAD_SEGMENTS_RAW.map(function (_, i) { return i; });
+    function paintRoadNetwork(widthM, depthM, centerX, centerZ, planeY, canvasW, canvasH) {
+      var indices = ALL_ROAD_INDICES;
+      var S = canvasW / widthM;
       var cv = document.createElement("canvas");
-      cv.width = PX; cv.height = PX;
+      cv.width = canvasW; cv.height = canvasH;
       var ctx = cv.getContext("2d");
-      function X(wx) { return (wx - centerX + SIZE / 2) * S; }
-      function Y(wz) { return (wz - centerZ + SIZE / 2) * S; }
+      function X(wx) { return (wx - centerX + widthM / 2) * S; }
+      function Y(wz) { return (wz - centerZ + depthM / 2) * S; }
       // pola trotoar: ubin paving 1,56 m sejajar sumbu dunia.
       // Ubin digambar besar (256 px = 6,25 m dunia) lalu pola
       // ditransformasikan ke skala & fase koordinat dunia, sama
@@ -5073,12 +5194,12 @@
         ctx.fill();
       }
       FORK_ARCS.forEach(function (nose) {
-        if (Math.abs(nose.node[0] - centerX) > SIZE / 2 ||
-            Math.abs(nose.node[1] - centerZ) > SIZE / 2) return;
-        fillPoly(nose.asp.concat([nose.e2, nose.node, nose.e1]), asphaltPat);
-        fillPoly(nose.border.concat(nose.grass.slice().reverse()), "#8f8672");
-        fillPoly(nose.grass.concat(nose.asp.slice().reverse()), pavingPat);
-        fillPoly(nose.kerb.concat(nose.asp.slice().reverse()), "#9a927e");
+        if (Math.abs(nose.node[0] - centerX) > widthM / 2 + 30 ||
+            Math.abs(nose.node[1] - centerZ) > depthM / 2 + 30) return;
+        fillPoly(nose.borderPoly, "#8f8672");
+        fillPoly(nose.pavingPoly, pavingPat);
+        fillPoly(nose.kerbPoly, "#9a927e");
+        fillPoly(nose.aspPoly, asphaltPat);
       });
       /* Garis tepi aspal menerus di kedua sisi (offset 4,9 m dari
          garis tengah, di dalam kanstin 5,5 m): lebar lajur terbaca
@@ -5140,7 +5261,7 @@
       });
       /* Marka lajur melingkar ring bundaran: garis putus mengikuti
          ring R26, putus di mulut tiap lengan. */
-      if (Math.abs(TUGU.x - centerX) < SIZE / 2 && Math.abs(TUGU.z - centerZ) < SIZE / 2) {
+      if (Math.abs(TUGU.x - centerX) < widthM / 2 + 30 && Math.abs(TUGU.z - centerZ) < depthM / 2 + 30) {
         ctx.strokeStyle = "rgba(245,238,218,0.9)";
         ctx.lineWidth = 0.36 * S;
         ctx.setLineDash([3 * S, 4 * S]);
@@ -5207,10 +5328,12 @@
       var tex = new THREE.CanvasTexture(cv);
       if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
-      var plane = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE),
-        new THREE.MeshStandardMaterial({ map: tex, transparent: true,
-          alphaTest: 0.5, roughness: 0.97, polygonOffset: true,
-          polygonOffsetFactor: -1 }));
+      /* Material OPAK + alphaTest (bukan transparent): permukaan jalan
+         masuk antrean opaque sehingga urutan gambar tidak bertukar
+         dengan permukaan transparan lain dan tidak berkedip. */
+      var plane = new THREE.Mesh(new THREE.PlaneGeometry(widthM, depthM),
+        new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5,
+          roughness: 0.97, polygonOffset: true, polygonOffsetFactor: -1 }));
       plane.rotation.x = -Math.PI / 2;
       // di atas rumput lapangan (0,12): sudut rumput yang lancip
       // tertutup trotoar, tepi rumput mengikuti lengkung trotoar
@@ -5219,8 +5342,11 @@
       plane.receiveShadow = true;
       g.add(plane);
     }
-    paintRoadNetwork([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], 570, -80, -75, 0.14);
-    paintRoadNetwork([16,17,18,19,20,21,22,23], 520, 235, -110, 0.142);
+    // barat: x -365..130,6 | timur: x 129,4..365 (tumpang tindih
+    // seam 1,2 m di Jl. Sukowati lurus), z sama -345..185, skala
+    // kanvas sama +-7,06 px/m di kedua sisi seam
+    paintRoadNetwork(495.6, 530, -117.2, -70, 0.14, 3500, 3743);
+    paintRoadNetwork(235.6, 530, 247.2, -70, 0.152, 1664, 3743);
     g.add(roadLabel("Jl. Stadion", -186, -112, 0, 26));
     g.add(roadLabel("Jl. Tentara Pelajar", -152, -79, -0.16, 30));
     g.add(roadLabel("Jl. Osamaliki", -266, -222, Math.PI / 2, 26));
@@ -5247,9 +5373,11 @@
         ST.x + ST.rIn + 0.65 + ci2 * 1.25, 0.23, ST.z + 30.75);
       chk.castShadow = false;
     }
-    // garis lapangan sepak bola di rumput kering
+    // garis lapangan sepak bola di rumput kering; tiap garis beda
+    // tinggi 1,5 mm supaya persilangan garis tidak sebidang/kedip
+    var pitchLineIdx = 0;
     function pitchLine(w, d, x, z) {
-      var m = cbox(g, w, 0.045, d, 0xf7f3e8, x, 0.23, z);
+      var m = cbox(g, w, 0.045, d, 0xf7f3e8, x, 0.23 + pitchLineIdx++ * 0.0015, z);
       m.castShadow = false;
       return m;
     }
@@ -7053,21 +7181,35 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       zoneDetail[zone].push(obj);
     });
   }
+  /* Histeresis di semua ambang tampil/sembunyi: mesh/NPC/overview
+     yang sudah tampil baru hilang sesudah melewati ambang jauh, dan
+     baru muncul lagi sesudah masuk ambang dekat. Berdiri/bergerak
+     tepat di tepi kawasan tidak membuat apa pun berkedip. */
+  var zoneOverview = false;
   function updateZoneDetail(focusX, focusZ, camDist) {
-    var overview = mode === "tonton" && camDist > 330;
+    if (mode !== "tonton") zoneOverview = false;
+    else if (!zoneOverview && camDist > 345) zoneOverview = true;
+    else if (zoneOverview && camDist < 315) zoneOverview = false;
+    var overview = zoneOverview;
     ["alun", "stadion", "tugu"].forEach(function (zone) {
       var c = ZONE_CENTERS[zone] || [0, 0];
-      zoneShown[zone] = overview || Math.hypot(focusX - c[0], focusZ - c[1]) < 200;
+      var zoneDist = Math.hypot(focusX - c[0], focusZ - c[1]);
+      zoneShown[zone] = overview ||
+        (zoneShown[zone] ? zoneDist < 218 : zoneDist < 192);
       zoneDetail[zone].forEach(function (obj) {
         var oc = obj.userData.zoneCenter || c;
-        var show = overview || Math.hypot(focusX - oc[0], focusZ - oc[1]) < 230;
+        var d = Math.hypot(focusX - oc[0], focusZ - oc[1]);
+        var show = overview ||
+          (obj.userData.zoneVisible ? d < 242 : d < 218);
         obj.userData.zoneVisible = show;
-        obj.visible = show;
+        if (obj.visible !== show) obj.visible = show;
       });
     });
     npcs.forEach(function (npc) {
-      npc.root.visible = overview || npc === selectedNpc ||
-        Math.hypot(npc.x - focusX, npc.z - focusZ) < 170;
+      var d = Math.hypot(npc.x - focusX, npc.z - focusZ);
+      var show = overview || npc === selectedNpc ||
+        (npc.root.visible ? d < 182 : d < 162);
+      if (npc.root.visible !== show) npc.root.visible = show;
     });
   }
 
@@ -7966,9 +8108,11 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       passengerRide ? "Turun Gojek" : "Turun Motor";
     var disKb = document.querySelector("#btn-dismount kbd");
     if (disKb) disKb.textContent = passengerRide ? "G" : "F";
-    // saat berkendara Lompat & Lari hilang, diganti Turun Motor
-    document.getElementById("btn-jump").style.display = riding ? "none" : "";
-    document.getElementById("btn-run").style.display = riding ? "none" : "";
+    // saat berkendara atau duduk (bangku/tribun/gamelan) Lompat & Lari
+    // hilang, cukup Turun/Berdiri; sesudah berdiri tombolnya kembali
+    var hideMoveBtns = riding || !!(me && me.sitting);
+    document.getElementById("btn-jump").style.display = hideMoveBtns ? "none" : "";
+    document.getElementById("btn-run").style.display = hideMoveBtns ? "none" : "";
     document.getElementById("btn-sit-text").textContent = me && me.sitting ? "Berdiri" : "Duduk";
     document.getElementById("btn-track-text").textContent =
       me && me.trackRun ? "Berhenti Lari" : "Lari di Lintasan";
@@ -9149,13 +9293,21 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       // tidak pernah menampilkan label/balon melayang di horizon
       var focusDist = Math.hypot(npc.x - focusX, npc.z - focusZ);
       var isPlayer = mode === "main" && npc === selectedNpc;
-      var hide = npc.cfg.noLabel || projV.z > 1 || x < 40 || x > w - 40 || y < 64 || y > h - 30 ||
-        cityCam.dist > 330 || (!isPlayer && focusDist > 95);
-      var item = { npc: npc, lx: x, ly: y, hideLabel: hide,
+      /* Histeresis label: yang sudah tampil bertahan sampai ambang
+         jauh/tepi longgar, yang hilang baru muncul di ambang dekat,
+         jadi label di batas jarak/layar tidak berkedip. */
+      var wasLabel = !!npc.labelShown;
+      var edgeX = wasLabel ? 22 : 40, edgeTop = wasLabel ? 44 : 64;
+      var distLimit = wasLabel ? 104 : 95;
+      var hide = npc.cfg.noLabel || projV.z > 1 || x < edgeX || x > w - edgeX ||
+        y < edgeTop || y > h - 24 ||
+        zoneOverview || (!isPlayer && focusDist > distLimit);
+      var item = { npc: npc, lx: x, ly: y, hideLabel: hide, wasLabel: wasLabel,
         prio: isPlayer ? -1 : focusDist,
         showBub: false, bx: x, by: y };
-      if (npc.bubbleEl && npc.bubbleT > 0 && npc.bubbleText && focusDist <= 95 &&
-          projV.z <= 1 && cityCam.dist <= 330 && x > 20 && x < w - 20 && y < h - 20) {
+      if (npc.bubbleEl && npc.bubbleT > 0 && npc.bubbleText &&
+          focusDist <= (npc.bubbleShown ? 104 : 95) &&
+          projV.z <= 1 && !zoneOverview && x > 20 && x < w - 20 && y < h - 20) {
         projV.set(npc.x, labelBaseY + 4.35 * (npc.cfg.scale || 1) + npc.y, npc.z).project(cityCamera);
         item.bx = (projV.x * 0.5 + 0.5) * w;
         item.by = (-projV.y * 0.5 + 0.5) * h;
@@ -9172,23 +9324,38 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       }
       return null;
     }
-    // label dulu: yang bertabrakan dengan label lebih utama hilang
+    // label dulu: yang bertabrakan dengan label lebih utama hilang,
+    // kecuali label lama yang hanya bersinggungan tipis (histeresis
+    // tabrakan supaya dua label berdekatan tidak bergantian kedip)
     var placedLabels = [];
     items.forEach(function (item) {
       var el = item.npc.labelEl;
-      if (item.hideLabel) { el.style.display = "none"; item.labelRect = null; return; }
+      if (item.hideLabel) {
+        el.style.display = "none"; item.labelRect = null;
+        item.npc.labelShown = false;
+        return;
+      }
       el.style.display = "block";
       el.style.left = item.lx + "px";
       el.style.top = item.ly + "px";
       el.classList.toggle("sel", mode === "main" && item.npc === selectedNpc);
       var rect = { x: item.lx - el.offsetWidth / 2, y: item.ly - el.offsetHeight,
         w: el.offsetWidth, h: el.offsetHeight };
-      if (item.prio >= 0 && overlaps(rect, placedLabels, 4)) {
-        el.style.display = "none";
-        item.labelRect = null;
-        return;
+      var hit = item.prio >= 0 ? overlaps(rect, placedLabels, 4) : null;
+      if (hit) {
+        var overlapW = Math.min(rect.x + rect.w, hit.x + hit.w) - Math.max(rect.x, hit.x);
+        var overlapH = Math.min(rect.y + rect.h, hit.y + hit.h) - Math.max(rect.y, hit.y);
+        var frac = Math.max(0, overlapW) * Math.max(0, overlapH) /
+          Math.max(1, rect.w * rect.h);
+        if (!item.wasLabel || frac > 0.42) {
+          el.style.display = "none";
+          item.labelRect = null;
+          item.npc.labelShown = false;
+          return;
+        }
       }
       item.labelRect = rect;
+      item.npc.labelShown = true;
       placedLabels.push(rect);
     });
     // gelembung: di bawah notifikasi, di atas label sendiri, bebas tabrakan
@@ -9202,10 +9369,17 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       }
     }
     var placedBubbles = [];
-    items.forEach(function (item) {
+    // gelembung yang sudah tampil ditempatkan duluan (anti-kedip)
+    var bubbleItems = items.slice().sort(function (a, b) {
+      return (b.npc.bubbleShown ? 1 : 0) - (a.npc.bubbleShown ? 1 : 0) ||
+        a.prio - b.prio;
+    });
+    bubbleItems.forEach(function (item) {
       var bub = item.npc.bubbleEl;
       if (!bub) return;
-      if (!item.showBub) { bub.style.display = "none"; return; }
+      if (!item.showBub) {
+        bub.style.display = "none"; item.npc.bubbleShown = false; return;
+      }
       bub.style.display = "block";
       var bw = bub.offsetWidth, bh = bub.offsetHeight;
       var bx = Math.max(bw / 2 + 6, Math.min(w - bw / 2 - 6, item.bx));
@@ -9221,9 +9395,12 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         by = hit.y - 11; // geser ke atas rintangan
         if (by - bh < reservedTop) { ok = false; break; }
       }
-      if (!ok) { bub.style.display = "none"; return; }
+      if (!ok) {
+        bub.style.display = "none"; item.npc.bubbleShown = false; return;
+      }
       bub.style.left = bx + "px";
       bub.style.top = by + "px";
+      item.npc.bubbleShown = true;
       placedBubbles.push(rect);
     });
   }
@@ -9267,7 +9444,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     npcs.forEach(function (npc) {
       // kawasan jauh: AI & animasi disederhanakan (diperbarui berkala
       // dengan dt terkumpul, posisi tetap benar), dekat: penuh.
-      var farNpc = Math.hypot(npc.x - focusX, npc.z - focusZ) > 155 && cityCam.dist <= 175;
+      var npcFocusDist = Math.hypot(npc.x - focusX, npc.z - focusZ);
+      var farNpc = cityCam.dist <= 175 &&
+        (npc.lodFar ? npcFocusDist > 145 : npcFocusDist > 165);
       npc.lodAcc = (npc.lodAcc || 0) + dt;
       if (!farNpc || npc.lodAcc >= 0.24) {
         npcAi(npc, npc.lodAcc, t); // NPC tetap hidup dengan perannya
@@ -9357,7 +9536,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         part.material.opacity = tribRoofOpacity;
         // hormati culling kawasan: atap tribun tidak bocor ke kawasan jauh
         part.visible = tribRoofOpacity > 0.03 && part.userData.zoneVisible !== false;
-        part.castShadow = tribRoofOpacity > 0.6 && part.visible;
+        if (tribRoofOpacity > 0.75) part.userData.roofShadow = true;
+        else if (tribRoofOpacity < 0.45) part.userData.roofShadow = false;
+        part.castShadow = !!part.userData.roofShadow && part.visible;
       });
     }
     // bendera berkibar
@@ -9474,13 +9655,30 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     cityCam.tx += (cityCamGoal.tx - cityCam.tx) * kT;
     cityCam.ty += (cityCamGoal.ty - cityCam.ty) * kT;
     cityCam.tz += (cityCamGoal.tz - cityCam.tz) * kT;
-    // area bayangan mengikuti target kamera, di-snap 16 m agar tidak berenang
+    /* Area bayangan mengikuti target kamera, di-snap per TEXEL peta
+       bayangan di ruang cahaya: tepi bayangan tidak berenang/berkedip
+       saat kamera bergerak melintasi batas snap (cara lama snap 16 m
+       di sumbu dunia membuat bayangan melompat). */
     if (citySun) {
-      var ax = Math.round(cityCam.tx / 16) * 16, az3 = Math.round(cityCam.tz / 16) * 16;
-      if (ax !== sunAnchor.x || az3 !== sunAnchor.z) {
+      if (!sunAnchor.basis) {
+        var fwd = new THREE.Vector3(180, -300, -60).normalize();
+        var right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+        var up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+        sunAnchor.basis = { right: right, up: up };
+      }
+      var texel = 410 / citySun.shadow.mapSize.x;
+      var rb = sunAnchor.basis.right, ub = sunAnchor.basis.up;
+      var aCoord = cityCam.tx * rb.x + cityCam.tz * rb.z;
+      var bCoord = cityCam.tx * ub.x + cityCam.tz * ub.z;
+      var da = Math.round(aCoord / texel) * texel - aCoord;
+      var db = Math.round(bCoord / texel) * texel - bCoord;
+      var ax = cityCam.tx + rb.x * da + ub.x * db;
+      var ay = rb.y * da + ub.y * db;
+      var az3 = cityCam.tz + rb.z * da + ub.z * db;
+      if (Math.abs(ax - sunAnchor.x) > 0.01 || Math.abs(az3 - sunAnchor.z) > 0.01) {
         sunAnchor.x = ax; sunAnchor.z = az3;
-        citySun.target.position.set(ax, 0, az3);
-        citySun.position.set(ax - 180, 300, az3 + 60);
+        citySun.target.position.set(ax, ay, az3);
+        citySun.position.set(ax - 180, 300 + ay, az3 + 60);
         citySun.shadow.camera.updateProjectionMatrix();
       }
     }
@@ -9967,8 +10165,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     document.getElementById("city-mode-chip").textContent = MODE_INFO[mode].chip;
     document.getElementById("city-subtitle").textContent =
       mode === "main"
-        ? "Halo, " + selectedNpc.cfg.name + " · Alun-alun, Stadion & Tugu Jam"
-        : "Alun-alun Pancasila · Stadion Kridanggo · Tugu Jam Tamansari";
+        ? "Halo, " + selectedNpc.cfg.name + " · Alun-alun, Stadion, Tugu Jam"
+        : "Alun-alun · Stadion · Tugu Jam";
     if (mode === "main") {
       // kamera mengikuti karaktermu; di dalam Main hanya tombol aksi
       cityFollow = selectedNpc;
@@ -10242,7 +10440,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
           x: PLAYER_SPAWN.x, z: PLAYER_SPAWN.z, rot: PLAYER_SPAWN.rot };
       }
       var data = {
-        v: 1, screen: scr, mode: mode, city: "Salatiga",
+        v: 1, savedAt: Date.now(), screen: scr, mode: mode, city: "Salatiga",
         playerModel: lastPlayer ? lastPlayer.model : pendingModel,
         playerName: lastPlayer ? lastPlayer.name : null,
         x: lastPlayer ? lastPlayer.x : null,
@@ -10255,20 +10453,31 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
           dist: +cityCamGoal.dist.toFixed(1), tx: +cityCamGoal.tx.toFixed(1),
           ty: +cityCamGoal.ty.toFixed(1), tz: +cityCamGoal.tz.toFixed(1) }
       };
-      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      /* Kunci simpanan TIDAK berubah antar versi (versi baru tidak
+         menghapus keadaan terakhir). Ditulis ke localStorage DAN
+         sessionStorage: reload tetap memulihkan walau salah satu
+         penyimpanan ditolak/dibersihkan wadah (Space/Vercel). */
+      var rawData = JSON.stringify(data);
+      try { localStorage.setItem(SAVE_KEY, rawData); } catch (err) {}
+      try { sessionStorage.setItem(SAVE_KEY, rawData); } catch (err) {}
     } catch (err) { /* penyimpanan tidak tersedia: permainan tetap jalan */ }
   }
   function loadLastState() {
-    try {
-      var raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      var d = JSON.parse(raw);
-      if (!d || d.v !== 1) return null;
-      if (["menu", "map", "pick", "city"].indexOf(d.screen) < 0) return null;
-      if (d.mode !== "main" && d.mode !== "tonton") d.mode = "main";
-      if (d.playerModel !== "cowok" && d.playerModel !== "cewek") d.playerModel = null;
-      return d;
-    } catch (err) { return null; }
+    var best = null;
+    [function () { return localStorage.getItem(SAVE_KEY); },
+     function () { return sessionStorage.getItem(SAVE_KEY); }].forEach(function (read) {
+      try {
+        var raw = read();
+        if (!raw) return;
+        var d = JSON.parse(raw);
+        if (!d || d.v !== 1) return;
+        if (["menu", "map", "pick", "city"].indexOf(d.screen) < 0) return;
+        if (d.mode !== "main" && d.mode !== "tonton") d.mode = "main";
+        if (d.playerModel !== "cowok" && d.playerModel !== "cewek") d.playerModel = null;
+        if (!best || (d.savedAt || 0) >= (best.savedAt || 0)) best = d;
+      } catch (err) { /* satu penyimpanan gagal: coba yang lain */ }
+    });
+    return best;
   }
   function ensureMapWorld() {
     // dunia peta (laut/pulau/pin) dibangun seketika bila belum ada,
@@ -10289,12 +10498,23 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         z: isFinite(st.z) ? clamp(st.z, -355, 180) : PLAYER_SPAWN.z,
         rot: isFinite(st.rot) ? st.rot : PLAYER_SPAWN.rot };
     }
-    scrLoading.classList.add("gone");
-    scrLoading.classList.add("hidden");
+    if (!bootLoadingHold) {
+      scrLoading.classList.add("gone");
+      scrLoading.classList.add("hidden");
+    }
     if (st.screen === "city") {
       buildCity();
       if (mode === "main") {
-        if (!pendingModel || !playerModels[pendingModel]) return false;
+        if (!pendingModel || !playerModels[pendingModel]) {
+          // jangan jatuh ke menu awal: kembali ke buat player dengan
+          // nama tersimpan, posisi terakhir tetap di simpanan
+          showPick();
+          if (st.playerName) {
+            document.getElementById("pick-name").value = String(st.playerName).slice(0, 14);
+            renderPickCards();
+          }
+          return true;
+        }
         Object.keys(playerModels).forEach(function (k) {
           playerModels[k].root.visible = k === pendingModel;
         });
@@ -10348,6 +10568,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     return true;
   }
   window.addEventListener("pagehide", function () { saveLastState(screen); });
+  window.addEventListener("beforeunload", function () { saveLastState(screen); });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "hidden") saveLastState(screen);
   });
@@ -10366,11 +10587,11 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     "Tips: di peta, seret untuk geser dan cubit untuk zoom."
   ];
   var steps = [
-    { label: "Laut", status: "Mengisi laut Nusantara…", at: 8, run: buildOcean },
-    { label: "Pulau", status: "Menyusun blok pulau…", at: 18, run: function () { return buildLand(); } },
-    { label: "Hutan & sawah", status: "Menanam hutan & sawah…", at: 48, run: function (spots) { buildTrees(spots); } },
-    { label: "Awan & kapal", status: "Awan & kapal berlayar…", at: 76, run: buildSkyAndSeaLife },
-    { label: "Pin kota", status: "Memasang bendera Salatiga…", at: 100, run: buildPins }
+    { label: "Laut", status: "Mengisi laut Nusantara…", at: 20, run: buildOcean },
+    { label: "Pulau", status: "Menyusun blok pulau…", at: 42, run: function () { return buildLand(); } },
+    { label: "Hutan & sawah", status: "Menanam hutan & sawah…", at: 66, run: function (spots) { buildTrees(spots); } },
+    { label: "Awan & kapal", status: "Awan & kapal berlayar…", at: 85, run: buildSkyAndSeaLife },
+    { label: "Pin kota", status: "Memasang bendera Salatiga…", at: 96, run: buildPins }
   ];
   var stagesEl = document.getElementById("load-stages");
   steps.forEach(function (s) {
@@ -10379,7 +10600,42 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     stagesEl.appendChild(li);
     s.li = li;
   });
-  var stepIdx = 0, progress = 0, carry = null, loadingDone = false, tipIdx = 0;
+  var stepIdx = 0, carry = null, loadingDone = false, tipIdx = 0;
+  /* Persen tampil meneruskan ticker awal (mulai 3%, langsung naik
+     selagi skrip dimuat), lalu bergerak halus per frame mengikuti
+     tahap muat sebenarnya: tidak diam di 0, tidak melompat kasar. */
+  var progress = Math.max(3, Math.min(33,
+    (window.__mnLoad && window.__mnLoad.value) || 3));
+  if (window.__mnLoad) window.__mnLoad.stop();
+  function paintLoad() {
+    progress = Math.max(3, Math.min(100, progress));
+    loadFill.style.width = progress + "%";
+    loadPct.textContent = Math.floor(progress) + "%";
+  }
+  paintLoad();
+  var loadAnimToken = 0;
+  function animateLoadTo(target, rate, done) {
+    var token = ++loadAnimToken;
+    var last = performance.now();
+    function frame(now) {
+      if (token !== loadAnimToken) return;
+      var dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+      last = now;
+      var gap = target - progress;
+      if (gap <= 0.35) {
+        progress = Math.max(progress, target);
+        paintLoad();
+        if (done) done();
+        return;
+      }
+      var step = Math.min(rate * dt,
+        Math.max(gap * (1 - Math.exp(-dt * 3.2)), 8 * dt));
+      progress += step;
+      paintLoad();
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
   loadTip.textContent = TIPS[0];
   var tipTimer = setInterval(function () {
     tipIdx = (tipIdx + 1) % TIPS.length;
@@ -10405,36 +10661,62 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     loadingDone = true;
     clearInterval(tipTimer);
     progress = 100;
-    loadFill.style.width = "100%"; loadPct.textContent = "100%";
+    paintLoad();
     loadStatus.textContent = "Dunia siap!";
     beep(523, 0.12, 0); beep(659, 0.12, 0.11); beep(784, 0.2, 0.22);
-    setTimeout(showMenu, reduced ? 80 : 900);
+    var saved = loadLastState();
+    var preserve = !!(saved && saved.screen !== "menu");
+    setTimeout(function () { showMenu(preserve); }, reduced ? 80 : 650);
   }
-  var loadStart = performance.now();
-  var restoredLast = restoreLastState();
-  if (restoredLast) {
-    // reload: langsung ke keadaan terakhir, tanpa loading panjang
-    loadingDone = true;
-    clearInterval(tipTimer);
+  function runLoadingStep(i) {
+    if (i >= steps.length) {
+      animateLoadTo(100, reduced ? 120 : 52, finishLoading);
+      return;
+    }
+    loadStatus.textContent = steps[i].status;
+    steps[i].li.classList.add("doing");
+    animateLoadTo(steps[i].at, reduced ? 120 : 46, function () {
+      // tahap berat dijalankan sesudah persen sampai di tandanya,
+      // lalu persen lanjut halus ke tahap berikutnya (tanpa lompat)
+      setTimeout(function () {
+        runStep(i);
+        stepIdx = i + 1;
+        runLoadingStep(i + 1);
+      }, 30);
+    });
   }
-  var loadTimer = restoredLast ? null : setInterval(function () {
-    if (loadingDone) { clearInterval(loadTimer); return; }
-    // progress berbasis waktu nyata: loading selalu selesai, tidak bisa dilewati
-    progress = Math.min(100, (performance.now() - loadStart) / (reduced ? 14 : 36));
-    while (stepIdx < steps.length && progress >= steps[stepIdx].at) {
-      loadStatus.textContent = steps[stepIdx].status;
-      steps[stepIdx].li.classList.add("doing");
-      runStep(stepIdx);
-      stepIdx++;
-    }
-    if (stepIdx < steps.length) {
-      loadStatus.textContent = steps[stepIdx].status;
-      steps[stepIdx].li.classList.add("doing");
-    }
-    loadFill.style.width = progress + "%";
-    loadPct.textContent = Math.floor(progress) + "%";
-    if (stepIdx >= steps.length) { clearInterval(loadTimer); finishLoading(); }
-  }, 90);
+  /* Reload: loading SINGKAT yang tetap bergerak halus (bukan diam
+     di 0, bukan loading panjang), keadaan terakhir dipulihkan di
+     tengahnya, lalu langsung masuk tanpa menu awal. */
+  var savedAtBoot = loadLastState();
+  if (savedAtBoot) {
+    bootLoadingHold = true;
+    loadStatus.textContent = "Melanjutkan keadaan terakhirmu…";
+    animateLoadTo(58, reduced ? 160 : 105, function () {
+      var restored = false;
+      try { restored = restoreLastState(); } catch (err) { restored = false; }
+      if (!restored) {
+        bootLoadingHold = false;
+        runLoadingStep(0);
+        return;
+      }
+      steps.forEach(function (s) {
+        s.li.classList.remove("doing");
+        s.li.classList.add("done");
+        s.li.querySelector("i").textContent = "✓";
+      });
+      loadStatus.textContent = "Dunia siap!";
+      animateLoadTo(100, reduced ? 180 : 115, function () {
+        loadingDone = true;
+        clearInterval(tipTimer);
+        bootLoadingHold = false;
+        scrLoading.classList.add("gone");
+        setTimeout(function () { scrLoading.classList.add("hidden"); }, 550);
+      });
+    });
+  } else {
+    runLoadingStep(0);
+  }
 
   /* ================= render loop ================= */
   var clock = new THREE.Clock();
@@ -10448,7 +10730,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         var subSteps = Math.min(3, Math.max(1, Math.ceil(dt / 0.033)));
         for (var ss = 0; ss < subSteps; ss++)
           updateCity(dt / subSteps, t, ss === subSteps - 1);
-        if (screen === "city" && performance.now() - lastSaveAt > 1000) {
+        if (screen === "city" && performance.now() - lastSaveAt > 600) {
           lastSaveAt = performance.now();
           saveLastState("city");
         }

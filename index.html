@@ -3310,7 +3310,12 @@
   };
   var gojekBikes = [], gojekDrivers = {}, roadLines = [], roadGraph = null;
   var playerOwnBike = null; // motor milik player sendiri, beda warna dari motor gojek
-  var playerBike = null, passengerRide = null, driverReturnRide = null;
+  var playerBike = null, passengerRide = null;
+  /* Rute pulang pengemudi bisa lebih dari satu sekaligus (mis. satu
+     pengemudi pulang sementara pengemudi lain menjemput/mengantar):
+     semuanya bergerak bersamaan, tidak ada yang menunggu yang lain
+     sampai pangkalan dulu. */
+  var driverReturnRides = [];
   var pickupRide = null, gojekChoice = null, gojekChoiceOpenedAt = 0;
   var GOJEK_APRONS = GOJEK_BASES.map(function (b) { return b.apron; })
     .concat([[-136, -210, -122.5, -194], // apron gerbang timur stadion (sampai tepi aspal)
@@ -3335,7 +3340,9 @@
       var crossS = Math.abs((ptS[0]-lastS[0])*(nextS[1]-lastS[1]) -
                             (ptS[1]-lastS[1])*(nextS[0]-lastS[0]));
       var baseS = Math.hypot(nextS[0]-lastS[0], nextS[1]-lastS[1]) || 1;
-      if (dLast > 4 || crossS / baseS > 1.1) simp.push(ptS);
+      // titik bertanda [x,z,1] (lead-in + busur putar balik) wajib
+      // dipertahankan apa adanya, tidak disederhanakan jadi sudut tajam
+      if (ptS[2] || dLast > 4 || crossS / baseS > 1.1) simp.push(ptS);
     }
     simp.push(points[points.length - 1]);
     /* Radius belok normal di dalam aspal (8 m), bukan busur lebar
@@ -3365,7 +3372,10 @@
       heads.push(Math.atan2(hb[0]-ha[0], hb[1]-ha[1]));
     }
     for (var li = 0; li < n; li++) {
-      var i0 = Math.max(0, li - 6), i1 = Math.min(n - 1, li + 6);
+      // jendela kelengkungan +-2 m: cukup sempit supaya belokan
+      // pendek (busur putar balik, loop, pendekatan titik jemput)
+      // tidak teremehkan batas kecepatannya
+      var i0 = Math.max(0, li - 4), i1 = Math.min(n - 1, li + 4);
       var dh = heads[i1] - heads[i0];
       while (dh > Math.PI) dh -= Math.PI * 2;
       while (dh < -Math.PI) dh += Math.PI * 2;
@@ -3374,7 +3384,22 @@
       var curv = Math.abs(curvSigned);
       var lim = 30; // jelajah cepat: jauh di atas lari player (8,2 m/detik)
       if (curv > 0.004) lim = Math.min(lim, Math.sqrt(5.5 / curv), 1.25 / curv);
-      limits.push(Math.max(4.2, lim));
+      /* Turunan hadap lokal (rad per meter) di sekitar titik ini:
+         kink pendek di simpang/ujung rute yang lolos jendela
+         kelengkungan tetap dibatasi supaya hadap tidak menyentak
+         (laju putar hadap <= +-1,55 rad/detik). */
+      var deriv = 0;
+      for (var di = Math.max(0, li - 2); di < Math.min(n - 1, li + 2); di++) {
+        var ddh = heads[di + 1] - heads[di];
+        while (ddh > Math.PI) ddh -= Math.PI * 2;
+        while (ddh < -Math.PI) ddh += Math.PI * 2;
+        deriv = Math.max(deriv, Math.abs(ddh) / 0.5);
+      }
+      if (deriv > 0.05) lim = Math.min(lim, 1.55 / deriv);
+      // belokan sangat tajam (busur putar balik R+-2,7 m) dilalui
+      // lebih pelan; kink ekstrem boleh lebih pelan lagi
+      var floorLim = deriv > 0.45 ? 1.5 : curv > 0.22 ? 3.0 : 4.2;
+      limits.push(Math.max(floorLim, lim));
     }
     // profil rem (mundur) dan akselerasi (maju): kecepatan berubah
     // bertahap sebelum/sesudah belokan, tidak mendadak
@@ -3382,6 +3407,12 @@
       limits[bi] = Math.min(limits[bi], Math.sqrt(limits[bi+1]*limits[bi+1] + 2*12*0.5));
     for (var fi = 1; fi < n; fi++)
       limits[fi] = Math.min(limits[fi], Math.sqrt(limits[fi-1]*limits[fi-1] + 2*10*0.5));
+    // pendekatan berhenti di ujung rute selalu pelan bertahap:
+    // tidak menyentak hadap saat merapat ke titik jemput/turun
+    for (var ei = 0; ei < n; ei++) {
+      var rem = total - ei * 0.5;
+      if (rem < 5.5) limits[ei] = Math.min(limits[ei], 3.4 + rem * 0.5);
+    }
     return { pts: pts, heads: heads, limits: limits, curvs: curvs, total: total };
   }
   function routePointAt(route, dist) {
@@ -3557,10 +3588,16 @@
       if (idx < N) center.push([nodes[idx].x, nodes[idx].z]);
     });
     center.push([endSnap.x, endSnap.z], [toX, toZ]);
-    // geser titik tengah ke lajur kiri arah perjalanan
+    // geser titik tengah ke lajur kiri arah perjalanan; titik snap
+    // awal/akhir digeser menurut arah jalan di titik itu, bukan
+    // menurut garis ke titik luar jalan (yang membuat loop kecil
+    // berputar di titik jemput/tujuan)
     var lane = center.map(function (pt, idx) {
       if (idx === 0 || idx === center.length - 1) return pt;
-      var a = center[idx - 1], b = center[idx + 1];
+      var a, b;
+      if (idx === 1) { a = center[1]; b = center[2]; }
+      else if (idx === center.length - 2) { a = center[idx - 1]; b = center[idx]; }
+      else { a = center[idx - 1]; b = center[idx + 1]; }
       var dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
       return [pt[0] + dz / len * 2.7, pt[1] - dx / len * 2.7];
     });
@@ -3876,7 +3913,10 @@
       var ang = Math.acos(dot);
       if (ang < 0.05) { lineTo(b); continue; }
       var tanHalf = Math.tan(ang / 2);
-      var t = Math.min(maxR * tanHalf, 0.45 * Math.min(l1, l2));
+      // titik bertanda (busur putar balik) difillet radius kecil
+      // supaya busurnya tidak melebar keluar aspal
+      var maxRv = b[2] ? Math.min(maxR, 2.6) : maxR;
+      var t = Math.min(maxRv * tanHalf, 0.45 * Math.min(l1, l2));
       var R = t / tanHalf;
       var t1 = [b[0] - u1[0]*t, b[1] - u1[1]*t];
       var t2 = [b[0] + u2[0]*t, b[1] + u2[1]*t];
@@ -8730,6 +8770,335 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     var side = (me.x - near.x) * near.tz - (me.z - near.z) * near.tx >= 0 ? 1 : -1;
     return { x: near.x + near.tz * 3.8 * side, z: near.z - near.tx * 3.8 * side };
   }
+  /* ---- rute pulang pengemudi (bisa beberapa sekaligus) ---- */
+  function returnRideFor(bike) {
+    for (var i = 0; i < driverReturnRides.length; i++)
+      if (driverReturnRides[i].bike === bike) return driverReturnRides[i];
+    return null;
+  }
+  function startDriverReturn(ride) {
+    ride.returning = true;
+    driverReturnRides.push(ride);
+    ride.bike.state = "return";
+    ride.bike.speed = ride.speed || 0;
+    ride.bike.driverRiding = true;
+    ride.bike.passengerWaiting = false;
+    syncBike(ride.bike, 0);
+  }
+  function removeDriverReturn(ride) {
+    var i = driverReturnRides.indexOf(ride);
+    if (i >= 0) driverReturnRides.splice(i, 1);
+  }
+  /* Titik jalan terdekat lengkap dengan ruasnya, untuk menyusuri
+     jalan ke depan mengikuti arah hadap motor. */
+  function snapRoadLine(x, z) {
+    var best = null;
+    roadLines.forEach(function (line, lineIdx) {
+      for (var i = 1; i < line.length; i++) {
+        var ax = line[i - 1][0], az = line[i - 1][1];
+        var bx = line[i][0], bz = line[i][1];
+        var dx = bx - ax, dz = bz - az;
+        var len2 = dx * dx + dz * dz || 1;
+        var f = clamp(((x - ax) * dx + (z - az) * dz) / len2, 0, 1);
+        var px = ax + dx * f, pz = az + dz * f;
+        var dist = Math.hypot(x - px, z - pz);
+        if (!best || dist < best.dist) {
+          var len = Math.sqrt(len2);
+          best = { x: px, z: pz, dist: dist, tx: dx / len, tz: dz / len,
+            lineIdx: lineIdx, segIdx: i - 1, f: f };
+        }
+      }
+    });
+    return best;
+  }
+  /* Susuri garis tengah jalan ke depan sejauh distWanted mengikuti
+     arah hadap: melewati simpang ke lengan yang paling lurus,
+     berhenti sebelum belokan tajam/ujung jalan supaya busur putar
+     balik dimulai di ruas yang cukup lurus. Mengembalikan sampel
+     garis tengah tiap 4 m + titik akhir beserta arah jalannya. */
+  function walkRoadAhead(x, z, rot, distWanted) {
+    var snap = snapRoadLine(x, z);
+    if (!snap) return null;
+    var hx = Math.sin(rot), hz = Math.cos(rot);
+    var dir = (hx * snap.tx + hz * snap.tz) >= 0 ? 1 : -1;
+    var lineIdx = snap.lineIdx, seg = snap.segIdx, f = snap.f;
+    var pts = [], traveled = 0, nextMark = 4, guard = 0;
+    var curX = snap.x, curZ = snap.z;
+    while (traveled < distWanted - 0.01 && guard++ < 500) {
+      var line = roadLines[lineIdx];
+      var a = line[seg], b = line[seg + 1];
+      var segLen = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.001;
+      var tx = (b[0] - a[0]) / segLen * dir, tz = (b[1] - a[1]) / segLen * dir;
+      var remainSeg = dir > 0 ? (1 - f) * segLen : f * segLen;
+      var step = Math.min(remainSeg, distWanted - traveled);
+      while (nextMark <= traveled + step && nextMark < distWanted) {
+        var dIn = nextMark - traveled;
+        pts.push({ x: curX + tx * dIn, z: curZ + tz * dIn,
+          tx: tx, tz: tz, dist: nextMark });
+        nextMark += 4;
+      }
+      curX += tx * step; curZ += tz * step; traveled += step;
+      if (step < remainSeg - 0.001) break; // jarak tercapai di tengah ruas
+      var vertexIdx = dir > 0 ? seg + 1 : seg;
+      var atLineEnd = dir > 0 ? vertexIdx >= line.length - 1 : vertexIdx <= 0;
+      if (!atLineEnd) {
+        var nextSeg = dir > 0 ? seg + 1 : seg - 1;
+        var na = line[nextSeg], nb = line[nextSeg + 1];
+        var nl = Math.hypot(nb[0] - na[0], nb[1] - na[1]) || 1;
+        var bend = Math.acos(clamp(tx * (nb[0] - na[0]) / nl * dir +
+          tz * (nb[1] - na[1]) / nl * dir, -1, 1));
+        if (bend > 0.62 && traveled >= 6) break; // putar sebelum belokan tajam
+        seg = nextSeg; f = dir > 0 ? 0 : 1;
+      } else {
+        var node = line[vertexIdx], bestArm = null;
+        roadLines.forEach(function (other, oi) {
+          [0, other.length - 1].forEach(function (ei) {
+            if (oi === lineIdx && ei === vertexIdx) return;
+            var ep = other[ei];
+            if (Math.hypot(ep[0] - node[0], ep[1] - node[1]) > 0.7) return;
+            var q = ei === 0 ? other[1] : other[other.length - 2];
+            var dx = q[0] - node[0], dz = q[1] - node[1];
+            var dl = Math.hypot(dx, dz) || 1;
+            var dot = (dx / dl) * tx + (dz / dl) * tz;
+            if (!bestArm || dot > bestArm.dot)
+              bestArm = { lineIdx: oi, atStart: ei === 0, dot: dot };
+          });
+        });
+        if (!bestArm || bestArm.dot < 0.25) break; // ujung jalan / tak ada lengan lurus
+        if (Math.acos(clamp(bestArm.dot, -1, 1)) > 0.62 && traveled >= 6) break;
+        lineIdx = bestArm.lineIdx;
+        if (bestArm.atStart) { dir = 1; seg = 0; f = 0; }
+        else { dir = -1; seg = roadLines[lineIdx].length - 2; f = 1; }
+        curX = node[0]; curZ = node[1];
+      }
+    }
+    var line2 = roadLines[lineIdx], a2 = line2[seg], b2 = line2[seg + 1];
+    var sl2 = Math.hypot(b2[0] - a2[0], b2[1] - a2[1]) || 1;
+    return { pts: pts, snap: snap, dir: dir,
+      end: { x: curX, z: curZ, dist: traveled,
+        tx: (b2[0] - a2[0]) / sl2 * dir, tz: (b2[1] - a2[1]) / sl2 * dir } };
+  }
+  /* Rute motor gojek dari posisi + arah hadap + kecepatan SEKARANG
+     ke titik tujuan, menyusuri jalan:
+     - tujuan searah di depan: lanjut maju, menyatu halus ke lajur kiri;
+     - tujuan di belakang (mis. pesanan masuk saat pengemudi masih
+       perjalanan pulang ke pangkalan): pengemudi LANGSUNG putar
+       balik dari posisi sekarang, tidak pulang dulu. Ia melambat
+       sambil maju sejauh jarak pengereman mengikuti jalan, lalu
+       busur setengah lingkaran selebar lajur (R 2,7 m, dari lajur
+       kiri ke lajur kiri arah sebaliknya) seluruhnya di aspal,
+       lalu menyusuri jalan ke tujuan. Hadap berubah bertahap
+       seiring motor maju, tidak pernah berputar di tempat dan
+       tidak menembus trotoar (tapak motor diaudit, varian lead/
+       radius lebih kecil dicoba bila varian utama keluar aspal). */
+  function buildBikeRoute(bike, toX, toZ, curSpeed) {
+    curSpeed = Math.max(0, curSpeed || 0);
+    var hx = Math.sin(bike.rot), hz = Math.cos(bike.rot);
+    var directPts = findRoadRoutePoints(bike.x, bike.z, toX, toZ);
+    // motor masih di apron pangkalan (jauh dari garis tengah jalan):
+    // keluar apron lewat rute graf semula, bukan busur putar balik
+    var snap0 = snapRoadLine(bike.x, bike.z);
+    if (!snap0 || snap0.dist > 6.5) {
+      return { route: prepareRoute(directPts), initialSpeed: 0,
+        turnaround: false, turnaroundEnd: 0 };
+    }
+    // arah awal rute graf (titik +-10 m dan +-18 m pertama)
+    var acc = 0, dirX = hx, dirZ = hz, dirFarX = hx, dirFarZ = hz;
+    var directLen = 0, gotDir = false, gotFar = false;
+    for (var i = 1; i < directPts.length; i++) {
+      acc += Math.hypot(directPts[i][0] - directPts[i - 1][0],
+        directPts[i][1] - directPts[i - 1][1]);
+      directLen = acc;
+      var dl = Math.hypot(directPts[i][0] - bike.x,
+        directPts[i][1] - bike.z) || 1;
+      if (!gotDir && acc >= 10) {
+        dirX = (directPts[i][0] - bike.x) / dl;
+        dirZ = (directPts[i][1] - bike.z) / dl;
+        gotDir = true;
+      }
+      if (!gotFar && acc >= 18) {
+        dirFarX = (directPts[i][0] - bike.x) / dl;
+        dirFarZ = (directPts[i][1] - bike.z) / dl;
+        gotFar = true;
+      }
+    }
+    if (!gotDir && directPts.length > 1) {
+      var lastPt = directPts[directPts.length - 1];
+      var dl2 = Math.hypot(lastPt[0] - bike.x, lastPt[1] - bike.z) || 1;
+      dirX = (lastPt[0] - bike.x) / dl2;
+      dirZ = (lastPt[1] - bike.z) / dl2;
+      dirFarX = dirX; dirFarZ = dirZ;
+    }
+    if (hx * dirX + hz * dirZ >= -0.15) {
+      /* Lanjut maju menyusuri jalan yang sama: menyatu halus dari
+         posisi lateral sekarang ke lajur kiri selama belasan meter
+         (bukan memotong diagonal ke titik graf), lalu rute graf
+         dari titik lajur itu. Bila rute segera berbelok di simpang
+         atau tujuan sangat dekat, pakai titik lead di bawah. */
+      if (hx * dirFarX + hz * dirFarZ > 0.8 && directLen > 30) {
+        var sgn0 = (hx * snap0.tx + hz * snap0.tz) >= 0 ? 1 : -1;
+        var t0x = snap0.tx * sgn0, t0z = snap0.tz * sgn0;
+        var lat0 = clamp((bike.x - snap0.x) * t0z -
+          (bike.z - snap0.z) * t0x, -4.5, 5.2);
+        var blendDist = clamp(Math.max(10, Math.abs(2.7 - lat0) * 2.4,
+          curSpeed * 0.55), 10, 24);
+        var walkF = walkRoadAhead(bike.x, bike.z, bike.rot, blendDist);
+        if (walkF && walkF.end.dist >= 7) {
+          var ptsB = [[bike.x, bike.z, 1]];
+          var blendLane = function (sample) {
+            var k = clamp(sample.dist / Math.max(7, walkF.end.dist * 0.9), 0, 1);
+            k = k * k * (3 - 2 * k);
+            var lat = lat0 + (2.7 - lat0) * k;
+            return [sample.x + sample.tz * lat, sample.z - sample.tx * lat, 1];
+          };
+          walkF.pts.forEach(function (sample) { ptsB.push(blendLane(sample)); });
+          var endLane = blendLane(walkF.end);
+          ptsB.push(endLane);
+          var restF = findRoadRoutePoints(endLane[0], endLane[1], toX, toZ);
+          var restAccF = 0;
+          restF.forEach(function (pt, idx) {
+            if (idx === 0) return;
+            restAccF += Math.hypot(pt[0] - restF[idx - 1][0],
+              pt[1] - restF[idx - 1][1]);
+            if (idx < restF.length - 1 && restAccF < 6) return;
+            ptsB.push(pt);
+          });
+          return { route: prepareRoute(ptsB), initialSpeed: curSpeed,
+            turnaround: false, turnaroundEnd: 0 };
+        }
+      }
+      // lanjut maju berbelok: titik lead searah hadap, lalu titik
+      // rute yang sudah di depan titik lead itu (tanpa lompat hadap)
+      var leadX = bike.x + hx * 4.5, leadZ = bike.z + hz * 4.5;
+      var ptsF = [[bike.x, bike.z, 1], [leadX, leadZ, 1]];
+      directPts.forEach(function (pt, idx) {
+        if (idx === 0) return;
+        var aheadProj = (pt[0] - bike.x) * hx + (pt[1] - bike.z) * hz;
+        if (idx < directPts.length - 1 &&
+            (aheadProj < 3.5 || Math.hypot(pt[0] - leadX, pt[1] - leadZ) < 3))
+          return;
+        ptsF.push(pt);
+      });
+      return { route: prepareRoute(ptsF), initialSpeed: curSpeed,
+        turnaround: false, turnaroundEnd: 0 };
+    }
+    // tujuan di belakang: putar balik mulus dari posisi sekarang
+    var leadWanted = clamp((curSpeed * curSpeed - 12) / 34 + 2.5, 7, 34);
+    var variants = [
+      { lead: leadWanted, r: 2.7 },
+      { lead: Math.max(6, leadWanted * 0.65), r: 2.7 },
+      { lead: leadWanted, r: 2.25 },
+      { lead: 6, r: 2.25 },
+      { lead: 9, r: 1.9 }
+    ];
+    var bestBuilt = null;
+    for (var vi = 0; vi < variants.length; vi++) {
+      var built = buildTurnaroundRoute(bike, toX, toZ, curSpeed,
+        variants[vi].lead, variants[vi].r);
+      if (!built) continue;
+      if (!bestBuilt || built.violations < bestBuilt.violations)
+        bestBuilt = built;
+      if (built.violations === 0) break;
+    }
+    if (bestBuilt) return bestBuilt;
+    return { route: prepareRoute(directPts), initialSpeed: 0,
+      turnaround: false, turnaroundEnd: 0 };
+  }
+  function buildTurnaroundRoute(bike, toX, toZ, curSpeed, leadWanted, radius) {
+    var walk = walkRoadAhead(bike.x, bike.z, bike.rot, leadWanted);
+    if (!walk) return null;
+    var t0x = walk.snap.tx * walk.dir, t0z = walk.snap.tz * walk.dir;
+    var n0x = t0z, n0z = -t0x; // normal lajur kiri arah perjalanan
+    var lat0 = clamp((bike.x - walk.snap.x) * n0x +
+      (bike.z - walk.snap.z) * n0z, -4.5, 5.2);
+    var leadDist = Math.max(2.5, walk.end.dist);
+    var pts = [[bike.x, bike.z, 1]];
+    function lanePt(sample) {
+      var nx = sample.tz, nz = -sample.tx;
+      var k = clamp(sample.dist / Math.max(6, leadDist * 0.85), 0, 1);
+      k = k * k * (3 - 2 * k); // menyatu halus ke lajur kiri
+      var lat = lat0 + (radius - lat0) * k;
+      return [sample.x + nx * lat, sample.z + nz * lat, 1];
+    }
+    walk.pts.forEach(function (sample) { pts.push(lanePt(sample)); });
+    // busur setengah lingkaran: dari lajur kiri arah sekarang ke
+    // lajur kiri arah sebaliknya, menonjol maju sejauh radius
+    var C = walk.end, tx = C.tx, tz = C.tz, nx = tz, nz = -tx;
+    var arcSteps = 10;
+    for (var s = 0; s <= arcSteps; s++) {
+      var th = Math.PI * s / arcSteps;
+      pts.push([C.x + nx * radius * Math.cos(th) + tx * radius * Math.sin(th),
+        C.z + nz * radius * Math.cos(th) + tz * radius * Math.sin(th), 1]);
+    }
+    // titik sesudah busur: lajur kiri arah sebaliknya, 7 m di belakang
+    var backX = C.x - tx * 7 - nx * 2.7, backZ = C.z - tz * 7 - nz * 2.7;
+    pts.push([backX, backZ, 1]);
+    var rest = findRoadRoutePoints(backX, backZ, toX, toZ);
+    var restAcc = 0;
+    rest.forEach(function (pt, idx) {
+      if (idx === 0) return;
+      restAcc += Math.hypot(pt[0] - rest[idx - 1][0],
+        pt[1] - rest[idx - 1][1]);
+      if (idx < rest.length - 1 && restAcc < 6) return; // hindari goyangan snap
+      pts.push(pt);
+    });
+    var route = prepareRoute(pts);
+    var turnaroundEnd = leadDist + Math.PI * radius + 7;
+    /* Batas kecepatan busur ditegaskan: profil kelengkungan jendela
+       lebar meremehkan busur pendek ini di pintu masuk/keluarnya,
+       padahal laju putar hadap = kecepatan / radius. Cap 4,3 m/detik
+       menjaga putaran tetap +-1,6 rad/detik, melambat bertahap
+       sebelum busur dan berakselerasi sesudahnya. */
+    var arcStart = Math.max(0, leadDist - 2.5);
+    var arcEnd = leadDist + Math.PI * radius + 2.5;
+    for (var li2 = 0; li2 < route.limits.length; li2++) {
+      var ld = li2 * 0.5;
+      if (ld >= arcStart && ld <= arcEnd)
+        route.limits[li2] = Math.min(route.limits[li2], 4.3);
+    }
+    // audit tapak + kelancaran hadap selama manuver putar balik
+    var violations = 0;
+    var startRot = routePointAt(route, 0).rot;
+    var dStart = startRot - bike.rot;
+    while (dStart > Math.PI) dStart -= Math.PI * 2;
+    while (dStart < -Math.PI) dStart += Math.PI * 2;
+    if (Math.abs(dStart) > 0.45) violations += 4;
+    var prevRot = startRot;
+    var auditEnd = Math.min(route.total, turnaroundEnd + 12);
+    for (var d = 0; d <= auditEnd; d += 0.5) {
+      var rp = routePointAt(route, d);
+      if (!bikeFootprintAllowed(rp.x, rp.z, rp.rot)) violations++;
+      var dRot = rp.rot - prevRot;
+      while (dRot > Math.PI) dRot -= Math.PI * 2;
+      while (dRot < -Math.PI) dRot += Math.PI * 2;
+      if (Math.abs(dRot) > 0.5) violations += 2; // hadap melompat
+      prevRot = rp.rot;
+    }
+    // kecepatan awal dipertahankan; bila lead terpotong belokan/
+    // ujung jalan, dibatasi supaya busur dimasuki cukup pelan
+    var speedCap = Math.sqrt(12 + 34 * leadDist) + 2;
+    return { route: route, initialSpeed: Math.min(curSpeed, speedCap),
+      turnaround: true, turnaroundEnd: turnaroundEnd,
+      violations: violations };
+  }
+  /* Titik berhenti jemput di sisi lajur pendekatan pengemudi:
+     bila titik jemput player berada di tepi seberang arah datang
+     pengemudi, pengemudi berhenti di tepi lajurnya sendiri sejajar
+     titik itu (player tetap terjemput), bukan menyeberang jalan
+     menyamping lalu berputar di titik jemput. */
+  function pickupApproachPoint(route, pickup) {
+    var snap = snapRoadLine(pickup.x, pickup.z);
+    if (!snap || route.total < 8) return { x: pickup.x, z: pickup.z, adjusted: false };
+    var p1 = routePointAt(route, Math.max(0, route.total - 14));
+    var p2 = routePointAt(route, Math.max(0, route.total - 3));
+    var tx = p2.x - p1.x, tz = p2.z - p1.z;
+    var tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    var nx = tz, nz = -tx; // sisi lajur kiri arah datang
+    var side = (pickup.x - snap.x) * nx + (pickup.z - snap.z) * nz;
+    if (side >= 0.8) return { x: pickup.x, z: pickup.z, adjusted: false };
+    return { x: snap.x + nx * 3.4, z: snap.z + nz * 3.4, adjusted: true };
+  }
   function orderGojek() {
     if (screen !== "city" || mode !== "main" || !selectedNpc || selectedNpc.sitting ||
         playerBike || passengerRide || pickupRide) return;
@@ -8739,12 +9108,36 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     var best = null;
     gojekBikes.forEach(function (bike) {
       var base = gojekBaseById(bike.baseId);
-      if (!base || !bike.driver || bike.state !== "parked" || bike.driver.sitting) return;
-      if (Math.hypot(bike.x - base.bikeX, bike.z - base.bikeZ) > 8) return;
-      var pts = findRoadRoutePoints(bike.x, bike.z, pickup.x, pickup.z);
-      var route = prepareRoute(pts);
-      if (!best || route.total < best.route.total) {
-        best = { bike: bike, driver: bike.driver, base: base, route: route };
+      if (!base || !bike.driver) return;
+      /* Yang bisa menerima pesanan: pengemudi parkir di pangkalan,
+         pengemudi yang menunggu di titik jemput, DAN pengemudi yang
+         masih perjalanan pulang ke pangkalan. Yang terakhir tidak
+         pulang dulu: ia langsung putar balik menuju player dari
+         posisi sekarang (buildBikeRoute), jadi waktu jemput jauh
+         lebih cepat daripada menunggu ia sampai pangkalan. */
+      var ret = returnRideFor(bike);
+      var parkedHome = bike.state === "parked" && !bike.driver.sitting &&
+        Math.hypot(bike.x - base.bikeX, bike.z - base.bikeZ) <= 8;
+      var waiting = bike.state === "waiting";
+      var returning = bike.state === "return" && !!ret;
+      if (!parkedHome && !waiting && !returning) return;
+      function buildTo(tx, tz) {
+        return parkedHome
+          ? { route: prepareRoute(findRoadRoutePoints(bike.x, bike.z, tx, tz)),
+              initialSpeed: 0, turnaround: false, turnaroundEnd: 0 }
+          : buildBikeRoute(bike, tx, tz, returning ? ret.speed : 0);
+      }
+      var built = buildTo(pickup.x, pickup.z);
+      var pickupEnd = pickupApproachPoint(built.route, pickup);
+      if (pickupEnd.adjusted) built = buildTo(pickupEnd.x, pickupEnd.z);
+      // pengemudi yang sudah di jalan sedikit diutamakan, sisanya
+      // murni rute jemput terpendek dari posisi masing-masing
+      var score = built.route.total * (returning ? 0.85 : waiting ? 0.92 : 1);
+      if (!best || score < best.score) {
+        best = { bike: bike, driver: bike.driver, base: base,
+          route: built.route, built: built, returnRide: ret,
+          returning: returning, waiting: waiting, score: score,
+          pickupEnd: pickupEnd };
       }
     });
     if (!best) {
@@ -8752,26 +9145,46 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       sndClick();
       return;
     }
+    if (best.returnRide) removeDriverReturn(best.returnRide); // batal pulang
     best.bike.state = "pickup";
-    best.bike.speed = 0; best.bike.driverRiding = true;
+    best.bike.speed = best.built.initialSpeed;
+    best.bike.driverRiding = true;
+    best.bike.passengerWaiting = false;
     best.bike.rot = routePointAt(best.route, 0).rot;
     pickupRide = { bike: best.bike, driver: best.driver, base: best.base,
-      route: best.route, dist: 0, speed: 0, pickupX: pickup.x, pickupZ: pickup.z,
-      returning: false, pickup: true };
-    setBubble(best.driver, "Otw menjemput!", 3);
+      route: best.route, dist: 0, speed: best.built.initialSpeed,
+      pickupX: best.pickupEnd.x, pickupZ: best.pickupEnd.z,
+      returning: false, pickup: true,
+      diverted: !!best.returning, turnaround: !!best.built.turnaround,
+      turnaroundEnd: best.built.turnaroundEnd || 0,
+      brakeRate: best.built.turnaround ? 17 : 13 };
+    syncBike(best.bike, 0);
     sndHorn();
-    showCityToast(best.driver.cfg.name + " datang menyusuri jalan menjemputmu. " +
-      "Tunggu di tepi jalan ini.");
+    if (best.returning) {
+      setBubble(best.driver, "Putar balik, otw jemput!", 3);
+      showCityToast(best.driver.cfg.name + " masih di jalan pulang, langsung " +
+        "putar balik menjemputmu, tidak jadi ke pangkalan dulu. " +
+        "Tunggu di tepi jalan ini.");
+    } else {
+      setBubble(best.driver, "Otw menjemput!", 3);
+      showCityToast(best.driver.cfg.name + " datang menyusuri jalan menjemputmu. " +
+        "Tunggu di tepi jalan ini.");
+    }
     updateContextActions();
   }
   function cancelOrderGojek() {
     if (!pickupRide) return;
     var ride = pickupRide, bike = ride.bike, base = ride.base;
     pickupRide = null;
-    driverReturnRide = { bike: bike, driver: ride.driver, origin: base.id, dest: base.id,
-      route: prepareRoute(findRoadRoutePoints(bike.x, bike.z, base.bikeX, base.bikeZ)),
-      dist: 0, speed: 0, returning: true };
-    bike.state = "return";
+    // pulang dari posisi + arah + kecepatan sekarang (putar balik
+    // mulus bila pangkalan di belakang), bukan lompat hadap
+    var built = buildBikeRoute(bike, base.bikeX, base.bikeZ, ride.speed);
+    startDriverReturn({ bike: bike, driver: ride.driver,
+      origin: base.id, dest: base.id, route: built.route,
+      dist: 0, speed: built.initialSpeed,
+      turnaround: !!built.turnaround,
+      turnaroundEnd: built.turnaroundEnd || 0,
+      brakeRate: built.turnaround ? 17 : 13 });
     showCityToast("Pesanan dibatalkan. Pengemudi kembali ke pangkalan.");
     sndClick();
     updateContextActions();
@@ -8878,14 +9291,20 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     if (!opt || !opt.canGojek || !selectedNpc || playerBike || passengerRide) return;
     if (!opt.fromPickup && destId === opt.base.id) return;
     var bike = opt.bike, driver = opt.driver, me = selectedNpc;
-    var route;
-    if (destId === "tugu") {
-      // ke tepi jalan selatan bundaran menyusuri graf jalan (lajur kiri)
-      route = prepareRoute(findRoadRoutePoints(bike.x, bike.z, 232.3, -172));
-    } else if (opt.fromPickup) {
-      var end = destId === "stadion" ? [-119.7, -202]
+    var route, built = null;
+    if (opt.fromPickup) {
+      // dari titik jemput di tepi jalan: berangkat mengikuti arah
+      // hadap sekarang, putar balik mulus di aspal bila tujuan di
+      // belakang (dari pangkalan tetap rute keluar apron semula)
+      var end = destId === "tugu" ? [232.3, -172]
+        : destId === "stadion" ? [-119.7, -202]
         : [gojekBaseById("alun").bikeX, gojekBaseById("alun").bikeZ];
-      route = prepareRoute(findRoadRoutePoints(bike.x, bike.z, end[0], end[1]));
+      built = buildBikeRoute(bike, end[0], end[1], 0);
+      route = built.route;
+    } else if (destId === "tugu") {
+      // dari pangkalan ke tepi jalan selatan bundaran menyusuri
+      // graf jalan keluar apron (lajur kiri)
+      route = prepareRoute(findRoadRoutePoints(bike.x, bike.z, 232.3, -172));
     } else {
       var routeRaw = GOJEK_ROUTES_RAW[opt.base.id + ">" + destId];
       if (!routeRaw) return;
@@ -8896,7 +9315,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     bike.rot = routePointAt(route, 0).rot; syncBike(bike, 0);
     passengerRide = { bike: bike, driver: driver,
       origin: opt.originId || opt.base.id, dest: destId,
-      route: route, dist: 0, speed: 0, returning: false };
+      route: route, dist: 0, speed: 0, returning: false,
+      turnaround: !!(built && built.turnaround),
+      turnaroundEnd: built ? built.turnaroundEnd || 0 : 0,
+      brakeRate: built && built.turnaround ? 17 : 13 };
     me.trackRun = null; me.waveT = 0;
     driver.greetT = 0; driver.waveT = 0;
     syncBike(bike, 0);
@@ -8929,21 +9351,26 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     }
     sndHorn();
     if (ride.dest === "tugu") {
-      // penumpang turun di trotoar selatan; pengemudi kembali ke pangkalannya
+      // penumpang turun di trotoar selatan; pengemudi kembali ke
+      // pangkalannya dari arah hadap sekarang (putar balik mulus
+      // bila perlu). Selama pulang ia tetap bisa menerima pesanan
+      // baru dan langsung putar balik menjemput.
       var homeBase = gojekBaseById(bike.baseId);
-      driverReturnRide = { bike: bike, driver: driver, origin: "tugu", dest: bike.baseId,
-        route: prepareRoute(findRoadRoutePoints(bike.x, bike.z, homeBase.bikeX, homeBase.bikeZ)),
-        dist: 0, speed: 0, returning: true };
-      bike.state = "return";
+      var builtHome = buildBikeRoute(bike, homeBase.bikeX, homeBase.bikeZ, 0);
+      startDriverReturn({ bike: bike, driver: driver,
+        origin: "tugu", dest: bike.baseId, route: builtHome.route,
+        dist: 0, speed: 0, turnaround: !!builtHome.turnaround,
+        turnaroundEnd: builtHome.turnaroundEnd || 0,
+        brakeRate: builtHome.turnaround ? 17 : 13 });
       showCityToast("Sampai di trotoar selatan Tugu Jam Tamansari. " +
         "Pengemudi kembali ke pangkalan.");
     } else if (ride.dest === "stadion") {
       // penumpang turun di gerbang; pengemudi lanjut memutar dan kembali
       // ke pangkalan timur stadion di lajur yang benar.
-      driverReturnRide = { bike: bike, driver: driver, origin: "stadion", dest: "stadion",
+      startDriverReturn({ bike: bike, driver: driver,
+        origin: "stadion", dest: "stadion",
         route: prepareRoute(GOJEK_ROUTES_RAW["stadion-return"]),
-        dist: 0, speed: 0, returning: true };
-      bike.state = "return";
+        dist: 0, speed: 0 });
       showCityToast("Sampai di tepi jalan dekat gerbang timur Stadion Kridanggo. " +
         "Pengemudi kembali ke pangkalan stadion.");
     } else {
@@ -8964,20 +9391,23 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     sndHorn();
     showCityToast("Turun di tepi jalan. Pengemudi pergi kembali ke pangkalan.");
     var base = gojekBaseById(bike.baseId);
-    var pts = base ? findRoadRoutePoints(bike.x, bike.z, base.bikeX, base.bikeZ) : null;
-    if (pts && pts.length > 1) {
-      driverReturnRide = { bike: bike, driver: driver, origin: "jalan", dest: bike.baseId,
-        route: prepareRoute(pts), dist: 0, speed: 0, returning: true };
-      bike.state = "return";
+    if (base) {
+      var builtBack = buildBikeRoute(bike, base.bikeX, base.bikeZ, ride.speed);
+      startDriverReturn({ bike: bike, driver: driver,
+        origin: "jalan", dest: bike.baseId, route: builtBack.route,
+        dist: 0, speed: builtBack.initialSpeed,
+        turnaround: !!builtBack.turnaround,
+        turnaroundEnd: builtBack.turnaroundEnd || 0,
+        brakeRate: builtBack.turnaround ? 17 : 13 });
     } else {
       bike.state = "waiting"; bike.speed = 0; bike.lean = 0;
     }
     updateContextActions();
   }
-  function finishDriverReturn() {
-    var ride = driverReturnRide, bike = ride.bike, driver = ride.driver;
+  function finishDriverReturn(ride) {
+    var bike = ride.bike, driver = ride.driver;
     var base = gojekBaseById(bike.baseId) || gojekBaseById("stadion");
-    driverReturnRide = null;
+    removeDriverReturn(ride);
     bike.state = "parked"; bike.speed = 0; bike.lean = 0; bike.driverRiding = false;
     bike.x = base.bikeX; bike.z = base.bikeZ; bike.rot = base.bikeRot;
     driver.sitting = null; driver.ridingBike = null;
@@ -8986,22 +9416,40 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     syncBike(bike, 0);
   }
   function updateGojekRoute(dt) {
-    var ride = passengerRide || driverReturnRide || pickupRide;
-    if (!ride) return;
+    /* Semua rute aktif bergerak BERSAMAAN: antar penumpang, jemput
+       pesanan, dan tiap pengemudi yang pulang. Dulu hanya satu rute
+       yang diperbarui (antar > pulang > jemput), sehingga pesanan
+       baru menunggu pengemudi pulang sampai pangkalan dulu baru
+       berangkat menjemput. Itu yang terasa lama. */
+    var rides = [];
+    if (passengerRide) rides.push(passengerRide);
+    if (pickupRide) rides.push(pickupRide);
+    driverReturnRides.forEach(function (ride) { rides.push(ride); });
+    rides.forEach(function (ride) { updateOneGojekRide(ride, dt); });
+  }
+  function updateOneGojekRide(ride, dt) {
     var bike = ride.bike;
     var remaining = Math.max(0, ride.route.total - ride.dist);
-    var here = routePointAt(ride.route, ride.dist);
-    var ahead = routePointAt(ride.route,
-      Math.min(ride.route.total, ride.dist + 6 + ride.speed * 0.7));
-    var turn = ahead.rot - here.rot;
-    while (turn > Math.PI) turn -= Math.PI * 2;
-    while (turn < -Math.PI) turn += Math.PI * 2;
-    // target dari profil kelengkungan rute: melambat bertahap sebelum
-    // belokan, tetap maju di belokan (tidak berhenti-berputar)
-    var target = ride.stopping ? 0 : Math.min(here.limit, ahead.limit + 3.2, 30);
-    target = Math.min(target, Math.sqrt(2 * 11 * remaining) + 1.5);
+    var brake = ride.brakeRate || 13;
+    // Target kecepatan = kurva pengereman ke batas kelengkungan
+    // terdekat di depan: melambat bertahap tepat sebelum belokan/
+    // busur putar balik, tetap maju di belokan (tidak
+    // berhenti-berputar), dan tidak merayap pelan jauh sebelumnya.
+    var target = ride.stopping ? 0 : 30;
+    if (!ride.stopping) {
+      var limits = ride.route.limits;
+      var iStart = Math.max(0, Math.floor(ride.dist / 0.5));
+      var iEnd = Math.min(limits.length - 1,
+        iStart + Math.ceil((ride.speed * ride.speed / (2 * brake) + 18) / 0.5));
+      for (var li = iStart; li <= iEnd; li++) {
+        var dAhead = Math.max(0, li * 0.5 - ride.dist);
+        var allowed = Math.sqrt(limits[li] * limits[li] + 2 * brake * dAhead);
+        if (allowed < target) target = allowed;
+      }
+      target = Math.min(target, Math.sqrt(2 * 11 * remaining) + 1.5);
+    }
     if (ride.speed < target) ride.speed = Math.min(target, ride.speed + 10.5 * dt);
-    else ride.speed = Math.max(target, ride.speed - 13 * dt);
+    else ride.speed = Math.max(target, ride.speed - brake * dt);
     ride.dist += ride.speed * dt;
     var pt = routePointAt(ride.route, ride.dist);
     // arah hadap selalu searah gerak (garis singgung jalur halus),
@@ -9020,7 +9468,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     } else if (ride.dist >= ride.route.total - 0.05) {
       bike.speed = 0;
       if (ride.pickup) finishPickupRide();
-      else if (ride.returning) finishDriverReturn();
+      else if (ride.returning) finishDriverReturn(ride);
       else finishPassengerRide();
     }
   }
@@ -9132,7 +9580,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
   function resetGojek() {
     playerBike = null;
     passengerRide = null;
-    driverReturnRide = null;
+    driverReturnRides = [];
     pickupRide = null;
     gojekChoice = null;
     if (playerOwnBike) {
@@ -10825,11 +11273,21 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
             dist: +passengerRide.dist.toFixed(1),
             total: +passengerRide.route.total.toFixed(1),
             speed: +passengerRide.speed.toFixed(2) } : null,
-          driverReturning: !!driverReturnRide,
+          driverReturning: driverReturnRides.length > 0,
+          driverReturns: driverReturnRides.map(function (ride) {
+            return { driver: ride.driver.cfg.name, origin: ride.origin,
+              dest: ride.dest, dist: +ride.dist.toFixed(1),
+              total: +ride.route.total.toFixed(1),
+              speed: +ride.speed.toFixed(2),
+              turnaround: !!ride.turnaround };
+          }),
           pickup: pickupRide ? { driver: pickupRide.driver.cfg.name,
             dist: +pickupRide.dist.toFixed(1),
             total: +pickupRide.route.total.toFixed(1),
             speed: +pickupRide.speed.toFixed(2),
+            diverted: !!pickupRide.diverted,
+            turnaround: !!pickupRide.turnaround,
+            turnaroundEnd: +(pickupRide.turnaroundEnd || 0).toFixed(1),
             pickupX: +pickupRide.pickupX.toFixed(1),
             pickupZ: +pickupRide.pickupZ.toFixed(1) } : null,
           choiceOpen: !document.getElementById("gojek-backdrop").classList.contains("hidden"),

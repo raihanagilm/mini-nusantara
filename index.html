@@ -3210,7 +3210,61 @@
           }
           return out;
         }
+        /* Garpu lancip (sudut < 90 derajat): busur singgung radius
+           5 m membuat hidung aspal + lidah trotoar memanjang jauh
+           di antara dua lengan (ujung paving sampai +-21 m dari
+           simpang). Sudut seperti itu dipotong bersih jadi busur
+           tumpul sepusat simpang: tepi luar paving paling jauh
+           16,5 m dari simpang (lidah aslinya 19-21 m; radius lebih
+           kecil memutus sambungan trotoar sudut dari trotoar
+           lengan karena tertutup aspal lengan sebelah),
+           kanstin dan aspal mengikuti busur yang sama 3,05/3,4 m
+           di dalamnya, jadi lebar trotoar tetap 3,4 m mengelilingi
+           sudut tanpa lidah/baji. Sisa lidah dari goresan pita
+           jalan di luar busur bingkai dihapus di paintRoadNetwork
+           (erasePoly), tanah asli di bawahnya yang tampil, tanpa
+           objek/dekorasi tambahan apa pun. */
+        var acute = theta < Math.PI / 2;
+        var sPaving = Math.min(8.9 / Math.sin(theta / 2), 16.5);
+        function acuteArc(s, offset) {
+          function endPt(d, n) {
+            var t = Math.sqrt(Math.max(0, s * s - offset * offset));
+            return [node[0] + offset * n[0] + t * d[0],
+                    node[1] + offset * n[1] + t * d[1]];
+          }
+          var e1 = endPt(d1, n1), e2 = endPt(d2, n2);
+          var ae1 = Math.atan2(e1[1] - node[1], e1[0] - node[0]);
+          var ae2 = Math.atan2(e2[1] - node[1], e2[0] - node[0]);
+          var amid = Math.atan2(bis[1], bis[0]);
+          function normA(a) {
+            while (a > Math.PI) a -= Math.PI * 2;
+            while (a < -Math.PI) a += Math.PI * 2;
+            return a;
+          }
+          var sweep = normA(ae2 - ae1), rel = normA(amid - ae1);
+          if (sweep > 0 && !(rel >= 0 && rel <= sweep)) sweep -= Math.PI * 2;
+          if (sweep < 0 && !(sweep <= rel && rel <= 0)) sweep += Math.PI * 2;
+          var pts = [];
+          for (var k = 0; k <= 24; k++) {
+            var aa = ae1 + sweep * k / 24;
+            pts.push([node[0] + s * Math.cos(aa), node[1] + s * Math.sin(aa)]);
+          }
+          return pts;
+        }
+        /* Garpu lancip: tiap lapisan adalah PITA di antara dua
+           busur sepusat simpang (bingkai sPaving..sPaving+0,35 m,
+           paving sPaving-3,05..sPaving m, kanstin di dalamnya
+           0,35 m; aspal cap di dalam busur sPaving-3,4 m). Pita hanya menimpa daerah
+           sudutnya sendiri: tidak membocorkan aspal melewati
+           busur, tidak menimpa aspal lengan sebelah, dan lebar
+           trotoar mengelilingi sudut tetap 3,4 m. Di sepanjang
+           lengan, pita menyambung pita trotoar goresan jalan. */
+        function bandPoly(sOut, offOut, sIn, offIn) {
+          return acuteArc(sOut, offOut)
+            .concat(acuteArc(sIn, offIn).reverse());
+        }
         function layeredPoly(arcR, offset) {
+          var arcPts = arc(arcR);
           var sMax = Math.max(tg1.t, tg2.t) + 0.5;
           var curve1 = edgeCurve(arm1, n1, offset, sMax);
           var curve2 = edgeCurve(arm2, n2, offset, sMax);
@@ -3237,19 +3291,28 @@
             }
           }
           if (!cutPt) {
-            return arc(arcR).concat(curve2.slice().reverse())
+            return arcPts.concat(curve2.slice().reverse())
               .concat([node]).concat(curve1);
           }
-          return arc(arcR)
+          return arcPts
             .concat(curve2.slice(cut2).reverse())
             .concat([cutPt])
             .concat(curve1.slice(cut1));
         }
         forks.push({
-          borderPoly: layeredPoly(R - 3.75, 9.25),
-          pavingPoly: layeredPoly(R - 3.4, 8.9),
-          kerbPoly: layeredPoly(R - 0.35, 5.85),
-          aspPoly: layeredPoly(R, 5.5),
+          borderPoly: acute ? bandPoly(sPaving + 0.35, 9.25, sPaving, 8.9)
+            : layeredPoly(R - 3.75, 9.25),
+          pavingPoly: acute ? bandPoly(sPaving, 8.9, sPaving - 3.05, 5.85)
+            : layeredPoly(R - 3.4, 8.9),
+          kerbPoly: acute ? bandPoly(sPaving - 3.05, 5.85, sPaving - 3.4, 5.5)
+            : layeredPoly(R - 0.35, 5.85),
+          aspPoly: acute ? acuteArc(sPaving - 3.4, 5.5)
+            : layeredPoly(R, 5.5),
+          /* bidang lidah di luar busur bingkai sampai ujung lancip
+             pertemuan kedua tepi luar: dihapus dari kanvas jalan */
+          erasePoly: acute ? acuteArc(sPaving + 0.35, 9.25).concat([[
+            node[0] + bis[0] * 9.25 / Math.sin(theta / 2),
+            node[1] + bis[1] * 9.25 / Math.sin(theta / 2)]]) : null,
           node: node, thetaDeg: theta * 180 / Math.PI, bis: bis
         });
       }
@@ -5279,6 +5342,19 @@
         fillPoly(nose.kerbPoly, "#9a927e");
         fillPoly(nose.aspPoly, asphaltPat);
       });
+      /* Sudut garpu lancip: lidah paving/bingkai dari goresan pita
+         jalan yang menjorok di luar busur sudut tumpul dihapus
+         dari kanvas (transparan, tanah asli tampil). Trotoar sudut
+         bersih menerus satu lapis mengikuti tepi aspal, tanpa
+         lidah, baji, petak, atau fragmen tambahan. */
+      ctx.globalCompositeOperation = "destination-out";
+      FORK_ARCS.forEach(function (nose) {
+        if (!nose.erasePoly) return;
+        if (Math.abs(nose.node[0] - centerX) > widthM / 2 + 30 ||
+            Math.abs(nose.node[1] - centerZ) > depthM / 2 + 30) return;
+        fillPoly(nose.erasePoly, "#000000");
+      });
+      ctx.globalCompositeOperation = "source-over";
       /* Garis tepi aspal menerus di kedua sisi (offset 4,9 m dari
          garis tengah, di dalam kanstin 5,5 m): lebar lajur terbaca
          konsisten di semua ruas dan lengkung. Garis putus tepat di
@@ -5325,49 +5401,6 @@
         }
         return false;
       }
-      /* Lidah trotoar garpu lancip (sudut <=82 derajat): bidang
-         paving solid di antara dua lengan yang menjauh dipecah
-         petak tanaman belah ketupat mengikuti garis offset kedua
-         lengan (jarak 6,2..8,6 m dari garis tengah), berbingkai
-         kanstin dan semak kecil. Petak hanya digambar bila semua
-         sudutnya benar-benar di atas paving (jarak ke garis
-         tengah mana pun 6,0..9,0 m), jadi tidak menimpa aspal
-         lengan yang membelok. */
-      FORK_ARCS.forEach(function (nose) {
-        if (nose.thetaDeg > 82) return;
-        if (Math.abs(nose.node[0] - centerX) > widthM / 2 + 30 ||
-            Math.abs(nose.node[1] - centerZ) > depthM / 2 + 30) return;
-        var A = nose.thetaDeg * Math.PI / 360;
-        var b = nose.bis, p = [-b[1], b[0]], node = nose.node;
-        function W(ss, t) {
-          return [node[0] + b[0] * ss + p[0] * t,
-                  node[1] + b[1] * ss + p[1] * t];
-        }
-        var dIn = 6.2, dOut = 8.6;
-        var verts = [W(dIn / Math.sin(A), 0),
-          W((dIn + dOut) / 2 / Math.sin(A), (dOut - dIn) / (2 * Math.cos(A))),
-          W(dOut / Math.sin(A), 0),
-          W((dIn + dOut) / 2 / Math.sin(A), -(dOut - dIn) / (2 * Math.cos(A)))];
-        for (var vi = 0; vi < verts.length; vi++) {
-          var dv = distToOtherRoad(verts[vi][0], verts[vi][1], -2);
-          if (dv < 6.0 || dv > 9.0) return;
-        }
-        fillPoly(verts, "#79a856");
-        ctx.strokeStyle = "#8f8672"; ctx.lineWidth = 0.3 * S;
-        ctx.beginPath();
-        verts.forEach(function (pt, i) {
-          if (i === 0) ctx.moveTo(X(pt[0]), Y(pt[1]));
-          else ctx.lineTo(X(pt[0]), Y(pt[1]));
-        });
-        ctx.closePath(); ctx.stroke();
-        ctx.fillStyle = "#4d7a38";
-        [0.32, 0.55, 0.78].forEach(function (fr) {
-          var cpt = W((dIn + (dOut - dIn) * fr) / Math.sin(A), 0);
-          ctx.beginPath();
-          ctx.arc(X(cpt[0]), Y(cpt[1]), 0.55 * S, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      });
       var drivewayPts = [[18,65.9],[-116,-202],[-266,-225],[-185,-113]];
       function markingSkip(x, z, nodeR, zebraR) {
         var i;
@@ -10537,21 +10570,27 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.lineWidth = 5; ctx.strokeStyle = "rgba(23,63,79,.88)";
         var tw = ctx.measureText(tp.mapLabel).width;
-        // label digeser masuk lingkaran: tidak terpotong tepi mana pun
-        var labelX = Math.max(tw/2 + 10, Math.min(w - tw/2 - 10, px));
+        /* Label dijepit utuh di dalam lingkaran minimap: keempat
+           sudut kotak teks (setengah lebar teks + tepi goresan)
+           wajib di dalam radius lingkaran, bukan cuma titik
+           tengahnya, jadi ujung teks tidak terpotong ring tepi. */
+        function clampLabelX(lx, ly) {
+          var R = w/2 - 9; // di dalam ring border minimap
+          var dyMax = Math.abs(ly - h/2) + 12;
+          var allow = Math.sqrt(Math.max(0, R*R - dyMax*dyMax)) - tw/2 - 3;
+          if (allow < 0) allow = 0;
+          return Math.max(w/2 - allow, Math.min(w/2 + allow, lx));
+        }
         var labelY = py > h/2 ? py - 21 : py + 21;
         labelY = Math.max(16, Math.min(h - 16, labelY));
-        var ldx = labelX - w/2, ldy = labelY - h/2, ld = Math.hypot(ldx, ldy);
-        var maxLd = w/2 - 26;
-        if (ld > maxLd) { labelX = w/2 + ldx/ld*maxLd; labelY = h/2 + ldy/ld*maxLd; }
-        labelX = Math.max(tw/2 + 6, Math.min(w - tw/2 - 6, labelX));
+        var labelX = clampLabelX(px, labelY);
         [0, -25, 25, -50, 50].forEach(function (dy) {
           if (dy && mapLabelFree(labelX, labelY, tw, 22)) return;
           var candY = Math.max(16, Math.min(h - 16, labelY + dy));
-          var cdx = labelX - w/2, cdy = candY - h/2;
-          if (Math.hypot(cdx, cdy) > maxLd + 8) return;
-          if (mapLabelFree(labelX, candY, tw, 22)) labelY = candY;
+          var candX = clampLabelX(labelX, candY);
+          if (mapLabelFree(candX, candY, tw, 22)) { labelX = candX; labelY = candY; }
         });
+        labelX = clampLabelX(labelX, labelY);
         placedMapLabels.push({ x: labelX - tw/2, y: labelY - 11, w: tw, h: 22 });
         ctx.strokeText(tp.mapLabel, labelX, labelY);
         ctx.fillStyle = "#ffffff";

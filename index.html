@@ -3066,23 +3066,31 @@
      Satu sumber kebenaran untuk permukaan jalan, minimap, graf
      gojek, tabrakan motor, dan audit objek (tepi aspal 5,5 m, tepi
      trotoar 8,9 m dari garis tengah; trotoar satu lapis 3,4 m). */
+  /* Titik kendali tiap ruas meniru ruas yang sudah benar (mis.
+     Jl. Sudirman): lengkung halus SATU arah, perubahan arah tiap
+     titik kendali kecil dan searah, radius fillet lebar, jadi
+     lebar aspal/trotoar tetap dan tidak ada zigzag kiri-kanan,
+     kink tajam, atau bengkak di belokan. Ruas barat + barat daya
+     adalah satu lengkung menerus mengelilingi lapangan: arah
+     berputar bertahap searah dari ring selatan ke ring utara,
+     tanpa berbalik arah belok di simpang [-68,48]. */
   var ROAD_SEGMENTS_RAW = [
-    [[58,-64],[20,-66.8],[-20,-65.5],[-46,-63.5],[-58,-64]],              // ring utara
-    [[-58,-64],[-64,-50],[-70,-34],[-77,-14],[-80.9,4],[-80,18],[-68,48]], // ring barat (Jl. Lap. Pancasila)
-    [[-68,48],[-62,54],[-46,63],[-20,65.9],[-14,65.9]],                   // ring barat daya
+    [[58,-64],[20,-66],[-20,-66],[-46,-65],[-58,-64]],                    // ring utara
+    [[-58,-64],[-63,-45],[-70,-25],[-76,-6],[-79,12],[-77,29],[-68,48]], // ring barat (Jl. Lap. Pancasila)
+    [[-68,48],[-58,57],[-38,63],[-14,65.9]],                              // ring barat daya
     [[-14,65.9],[20,65.9],[52,65.9],[82.9,65.9]],                         // ring selatan
-    [[82.9,65.9],[82.9,20],[82.9,-30],[80,-46],[58,-64]],                 // Adi Sucipto timur
-    [[58,-64],[38,-108],[-20,-116],[-70,-124],[-104,-129],[-117,-136]],   // Adi Sucipto barat laut
+    [[82.9,65.9],[82.9,0],[81,-38],[74,-52],[58,-64]],                    // Adi Sucipto timur
+    [[58,-64],[46,-90],[28,-106],[-8,-114],[-52,-121],[-88,-126],[-117,-136]], // Adi Sucipto barat laut
     [[-117,-136],[-116,-172],[-116,-224],[-118,-262],[-116,-322]],        // Adi Sucipto utara stadion
     [[82.9,65.9],[120,65.9],[180,65.9]],                                  // Sukowati
     [[-14,65.9],[-26,115],[-38,165]],                                     // Brigjen Sudiarto
     [[-68,48],[-84,70],[-100,94],[-116,118]],                             // Osamaliki selatan
     [[-58,-64],[-104,-71],[-152,-79],[-200,-87],[-238,-93],[-264,-96]],   // Tentara Pelajar
     [[-264,-96],[-298,-101],[-332,-108]],                                 // Tentara Pelajar barat
-    [[-68,48],[-96,42],[-124,24],[-158,-4],[-192,-34],[-216,-46],[-238,-60],[-254,-72],[-264,-96]], // Osamaliki
+    [[-68,48],[-96,42],[-124,24],[-158,-4],[-188,-30],[-212,-46],[-234,-60],[-250,-73],[-264,-96]], // Osamaliki
     [[-264,-96],[-265,-128],[-265,-150]],                                 // Osamaliki barat stadion
     [[-265,-150],[-266,-198],[-266,-238],[-264,-272],[-262,-296]],        // Osamaliki selatan stadion
-    [[-265,-150],[-244,-147],[-220,-128],[-192,-114],[-160,-112],[-138,-120],[-117,-136]], // Jl. Stadion
+    [[-265,-150],[-238,-139],[-216,-127],[-188,-115],[-158,-113],[-136,-121],[-117,-136]], // Jl. Stadion
     [[235.0,-189.0],[239.5,-189.4],[243.9,-190.6],[248.0,-192.5],[251.7,-195.1],[254.9,-198.3],[257.5,-202.0],[259.4,-206.1],[260.6,-210.5]],
     [[260.6,-210.5],[261.0,-215.0],[260.6,-219.5],[259.4,-223.9],[257.5,-228.0],[254.9,-231.7],[251.7,-234.9],[248.0,-237.5],[243.9,-239.4],[239.5,-240.6]],
     [[239.5,-240.6],[234.8,-241.0],[230.2,-240.6],[225.7,-239.3],[221.5,-237.2],[217.7,-234.4],[214.5,-231.0]],
@@ -3092,7 +3100,7 @@
     [[239.5,-240.6],[243,-282],[246,-326]], // Jl. Pattimura ke utara
     [[214.5,-231],[182,-254],[148,-276]] // Jl. Diponegoro ke barat laut
   ];
-  var ROAD_FILLET_R = [14,14,14,99,18,18,18,99,20,16,20,20,18,99,18,16,0.01,0.01,0.01,0.01,30,20,20,20];
+  var ROAD_FILLET_R = [14,22,26,99,22,24,18,99,20,16,20,20,22,99,18,20,0.01,0.01,0.01,0.01,30,20,20,20];
   // ujung terminal di tepi dunia membulat; ujung simpang rata
   var ROAD_CAPS = [[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,1],
     [0,1],[0,1],[0,0],[0,1],[0,0],[0,0],[0,1],[0,0],
@@ -3160,12 +3168,13 @@
             while (a < -Math.PI) a += Math.PI * 2;
             return a;
           }
-          var sweep = norm(aa2 - aa1), rel = norm(amid - aa1);
-          if (sweep > 0 && !(rel >= 0 && rel <= sweep)) sweep -= Math.PI * 2;
-          if (sweep < 0 && !(sweep <= rel && rel <= 0)) sweep += Math.PI * 2;
+          /* sapuan lewat titik tengah busur, dihitung relatif
+             terhadap amid supaya tidak pernah berputar 360 derajat
+             saat kedua ujung busur hampir berimpit */
+          var a1rel = norm(aa1 - amid), sweep = norm(aa2 - amid) - a1rel;
           var pts = [];
           for (var k = 0; k <= 24; k++) {
-            var aa = aa1 + sweep * k / 24;
+            var aa = amid + a1rel + sweep * k / 24;
             pts.push([C[0] + r * Math.cos(aa), C[1] + r * Math.sin(aa)]);
           }
           return pts;
@@ -3241,12 +3250,10 @@
             while (a < -Math.PI) a += Math.PI * 2;
             return a;
           }
-          var sweep = normA(ae2 - ae1), rel = normA(amid - ae1);
-          if (sweep > 0 && !(rel >= 0 && rel <= sweep)) sweep -= Math.PI * 2;
-          if (sweep < 0 && !(sweep <= rel && rel <= 0)) sweep += Math.PI * 2;
+          var a1rel = normA(ae1 - amid), sweep = normA(ae2 - amid) - a1rel;
           var pts = [];
           for (var k = 0; k <= 24; k++) {
-            var aa = ae1 + sweep * k / 24;
+            var aa = amid + a1rel + sweep * k / 24;
             pts.push([node[0] + s * Math.cos(aa), node[1] + s * Math.sin(aa)]);
           }
           return pts;
@@ -3372,32 +3379,41 @@
     { x: 18, z: 86.45, rot: Math.PI, rootY: 0.23, half: 2.25, where: "pangkalan gojek alun" },
     { x: -95.55, z: -202, rot: -Math.PI / 2, rootY: 0.23, half: 2.25, where: "pangkalan gojek stadion" }
   ]);
+  /* Titik rute antar adalah titik LAJUR KIRI jalan yang sebenarnya
+     (geser 2,7 m dari garis tengah ruas di atas), keluar-masuk
+     pangkalan hanya lewat pintu masuk resminya yang menyeberangi
+     trotoar, tidak pernah diagonal memotong trotoar/rumput atau
+     menembus shelter/bangku pangkalan. */
   var GOJEK_ROUTES_RAW = {
     // alun -> stadion lewat Jl. Lap. Pancasila, Jl. Tentara Pelajar,
     // Jl. Osamaliki, Jl. Stadion, lalu Jl. Adi Sucipto ke gerbang timur
     "alun>stadion": [
-      [20,79.2],[15,74.5],[6,68.7],[-20,68.7],[-41,66.2],[-57,59.7],
-      [-70,48.8],[-77,35.4],[-81,23],[-83.3,10.3],[-81.8,-7],[-77.3,-22.1],
-      [-72.7,-35.3],[-66.9,-47.9],[-63.7,-53.6],[-66.8,-62.6],[-83.5,-65.1],
-      [-108.6,-69],[-142,-74.6],[-183.7,-81.6],[-225.8,-88.3],[-251.3,-91.8],
-      [-261.6,-105],[-262.3,-130.1],[-262.3,-147.1],[-258.3,-151.8],
-      [-245.5,-149.8],[-229.3,-138.8],[-211.4,-126.7],[-193.8,-117.9],
-      [-175.9,-115.7],[-157.7,-115.7],[-141.3,-121.7],[-127.3,-131.5],
-      [-122.1,-135.5],[-114,-151.2],[-113.3,-172],[-113.6,-202.8],[-119.7,-202]
+      [20,79.2],[15.5,79.2],[16,75],[17,71],[15,68.7],[0,68.6],
+      [-14.1,68.6],[-38.5,65.6],[-59.2,59.4],[-70.2,49.5],[-79.6,29.8],
+      [-81.7,11.9],[-78.6,-6.6],[-72.6,-25.9],[-65.6,-45.8],[-59.4,-61.7],
+      [-104.4,-68.3],[-152.4,-76.3],[-200.4,-84.3],[-238.4,-90.3],
+      [-266.1,-94.4],[-267.7,-128],[-266.6,-152.2],[-239.2,-141.5],
+      [-214.7,-129.4],[-187.4,-117.6],[-158.3,-115.7],[-137.3,-123.4],
+      [-119.5,-137],[-118.7,-160],[-118.7,-185],[-118.7,-202]
     ],
-    // stadion -> alun lewat Jl. Adi Sucipto ke tenggara, ring timur & selatan
+    // stadion -> alun lewat Jl. Adi Sucipto ke tenggara, ring timur & selatan,
+    // masuk pangkalan alun lewat pintu masuknya lalu memutar di apron
+    // ke titik parkir menghadap barat, tanpa menembus shelter/bangku
     "stadion>alun": [
-      [-103.2,-202],[-107.5,-200.5],[-111.5,-197.5],[-115,-193],[-118.7,-180],
-      [-119,-156],[-118,-140],[-108.2,-134.8],[-103.3,-131.6],[-86,-128.5],
-      [-69.6,-126.7],[-53.1,-124],[-36.6,-121.4],[-19.6,-118.7],[-0.5,-116],
-      [18.6,-113.4],[39.5,-110.2],[47.1,-94.6],[53.7,-80.1],[60.2,-65.5],
-      [72.5,-57.3],[79.6,-50],[85.6,-30],[85.6,6],[85.6,44],
-      [85.6,68.7],[38,68.7],[26,68.7],[21,74.5],[20,79.2]
+      [-103.2,-202],[-107,-202],[-111,-201],[-115,-199],[-117.5,-195],
+      [-118.7,-188],[-118.7,-172],[-118,-150],[-114.7,-137.4],
+      [-87.4,-128.6],[-51.6,-123.7],[-7.5,-116.7],[29.1,-108.5],
+      [48.2,-91.6],[60.2,-65.6],[76,-53.8],[83.7,-38.5],[85.6,0],
+      [85.6,44],[84,64],[76,68.6],[52,68.6],[30,68.6],[20,68.8],
+      [18,72],[18,76],[18.5,80],[22,82],[25.5,80.5],[25.5,79.2],[20,79.2]
     ],
+    // pulang dari gerbang timur stadion: menyusuri aspal ke selatan,
+    // putar balik di cap ujung jalan (seluruhnya di aspal), kembali
+    // ke utara dan masuk pangkalan lewat pintu masuknya
     "stadion-return": [
-      [-119.7,-202],[-120,-230],[-119.5,-260],[-118.5,-290],[-116,-304],
-      [-111.8,-311],[-111.2,-317],[-113.5,-322],[-116.8,-321.5],[-119,-317],
-      [-119.3,-309],[-118,-296],[-114.5,-258],[-114.2,-224],[-112,-208],[-108.5,-204],[-103.2,-202]
+      [-118.7,-202],[-118.7,-240],[-119,-280],[-118,-305],[-116.5,-317],
+      [-114.5,-320.5],[-113.3,-316],[-113.3,-280],[-113.5,-240],
+      [-113.3,-220],[-113,-210],[-112,-204],[-109,-202],[-103.2,-202]
     ]
   };
   var gojekBikes = [], gojekDrivers = {}, roadLines = [], roadGraph = null;
@@ -3409,10 +3425,13 @@
      sampai pangkalan dulu. */
   var driverReturnRides = [];
   var pickupRide = null, gojekChoice = null, gojekChoiceOpenedAt = 0;
+  /* Permukaan aspal resmi di luar badan jalan: apron parkir aspal
+     kedua pangkalan + pintu masuk aspalnya. Hanya itu; apron
+     gerbang stadion yang paving pejalan kaki TIDAK boleh dilewati
+     motor, begitu juga trotoar/rumput/lapangan/plaza. */
   var GOJEK_APRONS = GOJEK_BASES.map(function (b) { return b.apron; })
-    .concat([[-136, -210, -122.5, -194], // apron gerbang timur stadion (sampai tepi aspal)
-             [14, 71.4, 22, 75.5],       // pintu masuk pangkalan alun: hanya menyeberangi trotoar
-             [-110.8, -206, -104.6, -198]]); // pintu masuk pangkalan stadion: hanya trotoar
+    .concat([[14, 71.4, 22, 75.5],       // pintu masuk aspal pangkalan alun
+             [-110.8, -206, -104.6, -198]]); // pintu masuk aspal pangkalan stadion
   /* Rute gojek dari dasarnya: titik kendali disederhanakan, tiap
      belokan difillet busur lebar (bukan Catmull-Rom yang bisa
      melengkung balik dan memutar hadap di tempat), disampel merata
@@ -3422,7 +3441,7 @@
      <= 3,4 m/detik2) plus profil rem/akselerasi. Motor selalu maju
      mengikuti lengkung, hadap berubah bertahap seiring maju, tidak
      pernah berhenti lalu berputar, tidak meluncur menyamping. */
-  function prepareRoute(points) {
+  function prepareRoute(points, filletR) {
     // sederhanakan titik rapat/kolinear (rute graf jalan) supaya
     // fillet belokan bisa berjari-jari lebar
     var simp = [points[0]];
@@ -3439,7 +3458,7 @@
     simp.push(points[points.length - 1]);
     /* Radius belok normal di dalam aspal (8 m), bukan busur lebar
        15 m yang melebar ke lajur lawan/trotoar di persimpangan. */
-    var curved = filletPath(simp, 8, 0.7);
+    var curved = filletPath(simp, filletR || 8, 0.7);
     // sampil merata tiap 0,5 m sepanjang busur
     var pts = [curved[0]], acc = 0;
     for (var ci = 1; ci < curved.length; ci++) {
@@ -3522,6 +3541,44 @@
       limit: route.limits[i] + (route.limits[i+1] - route.limits[i]) * f,
       curv: route.curvs[i] + (route.curvs[i+1] - route.curvs[i]) * f };
   }
+  /* Rute gojek WAJIB terbukti di aspal sebelum dijalankan:
+     sampel tiap 0,5 m sepanjang rute, seluruh tapak motor harus
+     di aspal (atau apron/pintu masuk resmi pangkalannya saat
+     keluar-masuk) dan badan motor tidak menimpa bangunan/objek
+     apa pun. Bila lengkung belokan radius 8 m memotong trotoar
+     atau menyapu bangunan, radius belok diperkecil bertahap
+     sampai bersih; yang dipakai selalu varian bersih pertama,
+     atau yang paling sedikit pelanggarannya bila tidak ada yang
+     bersih. Tidak ada lagi rute yang jalan pintas lurus
+     menembus bangunan/trotoar/rumput/lapangan. */
+  function routeViolations(route, ownBike, limit) {
+    var bad = 0;
+    for (var d = 0; d <= route.total; d += 0.5) {
+      var p = routePointAt(route, d);
+      if (!bikePoseAllowed(p.x, p.z, p.rot, ownBike, true)) {
+        bad++;
+        if (limit !== undefined && bad > limit) return bad;
+      }
+    }
+    return bad;
+  }
+  function prepareRouteSafe(points, ownBike) {
+    var radii = [8, 5.5, 3.5, 2.2, 1.4];
+    var best = null;
+    for (var i = 0; i < radii.length; i++) {
+      var route = prepareRoute(points, radii[i]);
+      var bad = routeViolations(route, ownBike,
+        best ? best.violations : undefined);
+      route.violations = bad;
+      if (!best || bad < best.violations)
+        best = { route: route, violations: bad };
+      if (bad === 0) break;
+    }
+    /* Rute yang masih melanggar TIDAK boleh dijalankan: pemanggil
+       wajib menolak/menunggu bila violations > 0, bukan memakai
+       rute cadangan yang menembus bangunan/trotoar. */
+    return best;
+  }
   function nearestRoadPoint(x, z, lines) {
     var best = null;
     (lines || roadLines).forEach(function (line) {
@@ -3552,40 +3609,149 @@
   var forkCapPolys = null;
   function inForkCap(x, z) {
     if (!forkCapPolys)
-      forkCapPolys = FORK_ARCS.map(function (nose) { return nose.aspPoly; });
-    for (var i = 0; i < forkCapPolys.length; i++)
-      if (pointInPoly(x, z, forkCapPolys[i])) return true;
+      forkCapPolys = FORK_ARCS.map(function (nose) {
+        var xs = nose.aspPoly.map(function (p) { return p[0]; });
+        var zs = nose.aspPoly.map(function (p) { return p[1]; });
+        return { poly: nose.aspPoly,
+          x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs),
+          z0: Math.min.apply(null, zs), z1: Math.max.apply(null, zs) };
+      });
+    for (var i = 0; i < forkCapPolys.length; i++) {
+      var cap = forkCapPolys[i];
+      if (x < cap.x0 || x > cap.x1 || z < cap.z0 || z > cap.z1) continue;
+      if (pointInPoly(x, z, cap.poly)) return true;
+    }
     return false;
   }
   var JUNCTION_PTS = [[-68,48],[-58,-64],[58,-64],[-14,65.9],[82.9,65.9],
     [-264,-96],[-265,-150],[-117,-136],[180,65.9],
     [235,-189],[260.6,-210.5],[239.5,-240.6],[214.5,-231]];
 
-  function roadAllowed(x, z) {
-    if (inGojekApron(x, z)) return true;
+  /* Permukaan aspal yang sebenarnya, persis yang digambar:
+     pita aspal lebar 11 m mengikuti garis tengah terfillet
+     (ujung simpang rata, bukan kapsul membulat yang bocor ke
+     baji rumput di sudut simpang), cap aspal hidung garpu, dan
+     cap membulat hanya di ujung terminal jalan. Trotoar, rumput,
+     lapangan, dan plaza TIDAK termasuk. Indeks grid ruas supaya
+     pemeriksaan tapak motor tetap ringan tiap frame. */
+  var roadSegGrid = null;
+  function buildRoadSegGrid() {
+    roadSegGrid = {};
+    roadLines.forEach(function (line, li) {
+      for (var i = 1; i < line.length; i++) {
+        var a = line[i - 1], b = line[i];
+        var seg = { ax: a[0], az: a[1], bx: b[0], bz: b[1],
+          // sambungan antar titik kendali dalam satu ruas membulat
+          // (lineJoin round); hanya ujung simpang yang rata
+          capA: i > 1 || ROAD_CAPS[li][0],
+          capB: i < line.length - 1 || ROAD_CAPS[li][1] };
+        var x0 = Math.floor((Math.min(a[0], b[0]) - 6) / 12);
+        var x1 = Math.floor((Math.max(a[0], b[0]) + 6) / 12);
+        var z0 = Math.floor((Math.min(a[1], b[1]) - 6) / 12);
+        var z1 = Math.floor((Math.max(a[1], b[1]) + 6) / 12);
+        for (var gx = x0; gx <= x1; gx++)
+          for (var gz = z0; gz <= z1; gz++) {
+            var key = gx + "," + gz;
+            (roadSegGrid[key] || (roadSegGrid[key] = [])).push(seg);
+          }
+      }
+    });
+  }
+  function asphaltPointAllowed(x, z) {
     if (inForkCap(x, z)) return true; // aspal cap garpu/persimpangan
-    var near = nearestRoadPoint(x, z);
-    return !!near && near.dist <= 5.35;
+    if (!roadSegGrid) {
+      if (!roadLines.length) return false;
+      buildRoadSegGrid();
+    }
+    var segs = roadSegGrid[Math.floor(x / 12) + "," + Math.floor(z / 12)];
+    if (!segs) return false;
+    for (var i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      var dx = s.bx - s.ax, dz = s.bz - s.az;
+      var len2 = dx * dx + dz * dz || 1;
+      var f = ((x - s.ax) * dx + (z - s.az) * dz) / len2;
+      if ((f < 0 && !s.capA) || (f > 1 && !s.capB)) continue;
+      var fc = clamp(f, 0, 1);
+      if (Math.hypot(x - (s.ax + dx * fc), z - (s.az + dz * fc)) <= 5.5)
+        return true;
+    }
+    return false;
+  }
+  function roadAllowed(x, z) {
+    return asphaltPointAllowed(x, z);
   }
   /* Seluruh badan motor harus di aspal: titik tengah saja tidak
-     cukup, hidung/ekor motor miring bisa naik trotoar. Semua titik
-     tapak (depan, samping, belakang) wajib di aspal (jarak ke garis
-     tengah jalan <= 5,5 m, persis tepi aspal) atau di apron
-     pangkalan/gerbang. Dipakai gerak, putaran, dan spawn motor. */
-  function bikeFootprintAllowed(x, z, rot) {
+     cukup, hidung/ekor/spion motor miring bisa naik trotoar atau
+     menembus bangunan. Keliling tapak motor (depan, samping,
+     belakang, rapat tiap +-0,55 m) wajib seluruhnya di aspal.
+     Apron pangkalan/pintu masuk HANYA untuk gojek yang keluar-
+     masuk pangkalannya lewat pintu masuk resmi (allowApron);
+     motor sendiri yang dikendarai manual tidak boleh masuk
+     apron, trotoar, rumput, lapangan, atau plaza sama sekali. */
+  var BIKE_FOOTPRINT = [[0, 1.52], [0.55, 1.42], [-0.55, 1.42],
+    [0.74, 0.95], [-0.74, 0.95], [0.76, 0.35], [-0.76, 0.35],
+    [0.76, -0.3], [-0.76, -0.3], [0.74, -0.95], [-0.74, -0.95],
+    [0.62, -1.6], [-0.62, -1.6], [0.45, -1.92], [-0.45, -1.92],
+    [0, -1.96], [0, 0]];
+  function bikeFootprintAllowed(x, z, rot, allowApron) {
     var fx = Math.sin(rot), fz = Math.cos(rot);
     var rx = Math.cos(rot), rz = -Math.sin(rot);
-    var pts = [[0, 1.5], [0.58, 1.35], [-0.58, 1.35], [0.72, 0.1],
-      [-0.72, 0.1], [0.58, -1.85], [-0.58, -1.85], [0, -1.92]];
-    for (var i = 0; i < pts.length; i++) {
-      var px = x + rx * pts[i][0] + fx * pts[i][1];
-      var pz = z + rz * pts[i][0] + fz * pts[i][1];
-      if (inGojekApron(px, pz)) continue;
-      if (inForkCap(px, pz)) continue; // seluruh aspal belokan bisa dilewati
-      var near = nearestRoadPoint(px, pz);
-      if (!near || near.dist > 5.5) return false;
+    for (var i = 0; i < BIKE_FOOTPRINT.length; i++) {
+      var px = x + rx * BIKE_FOOTPRINT[i][0] + fx * BIKE_FOOTPRINT[i][1];
+      var pz = z + rz * BIKE_FOOTPRINT[i][0] + fz * BIKE_FOOTPRINT[i][1];
+      if (allowApron && inGojekApron(px, pz)) continue;
+      if (!asphaltPointAllowed(px, pz)) return false;
     }
     return true;
+  }
+  /* Tabrakan SELURUH badan motor (kotak berputar selebar spion/
+     pijakan, sepanjang roda depan sampai boks belakang) melawan
+     semua struktur padat: bangunan, shelter, bangku, pagar,
+     pohon, tiang, pulau patung, pulau tugu, motor lain. Bukan
+     lagi lingkaran kecil di titik tengah yang membiarkan hidung
+     dan ekor motor menembus dinding. */
+  function bikeCollidesAt(x, z, rot, ownBike) {
+    var fx = Math.sin(rot), fz = Math.cos(rot);
+    var rx = Math.cos(rot), rz = -Math.sin(rot);
+    var cx = x - fx * 0.22, cz = z - fz * 0.22; // pusat kotak badan
+    var hx = 0.78, hz = 1.76;
+    for (var i = 0; i < solids.length; i++) {
+      var sol = solids[i];
+      if (ownBike && sol.ownerBike === ownBike) continue;
+      if (sol.minY >= 2.62 || sol.maxY <= 0.24) continue; // di atas/bawah badan+penunggang
+      var dx = sol.cx - cx, dz = sol.cz - cz;
+      var reach = sol.br + 2.05;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      // pusat struktur dalam sumbu motor
+      var lx = dx * rx + dz * rz, lz = dx * fx + dz * fz;
+      if (sol.kind === "cyl") {
+        var qx = clamp(lx, -hx, hx), qz = clamp(lz, -hz, hz);
+        if (Math.hypot(lx - qx, lz - qz) < sol.r) return sol;
+        continue;
+      }
+      // SAT kotak motor vs kotak struktur (boleh berputar)
+      var sfx = Math.sin(sol.rot), sfz = Math.cos(sol.rot);
+      var srx = Math.cos(sol.rot), srz = -Math.sin(sol.rot);
+      var axes = [[rx, rz], [fx, fz], [srx, srz], [sfx, sfz]];
+      var separated = false;
+      for (var a = 0; a < 4 && !separated; a++) {
+        var ax = axes[a][0], az = axes[a][1];
+        var distC = Math.abs(dx * ax + dz * az);
+        var radBike = hx * Math.abs(rx * ax + rz * az) +
+                      hz * Math.abs(fx * ax + fz * az);
+        var radSol = sol.hx * Math.abs(srx * ax + srz * az) +
+                     sol.hz * Math.abs(sfx * ax + sfz * az);
+        if (distC >= radBike + radSol) separated = true;
+      }
+      if (!separated) return sol;
+    }
+    return null;
+  }
+  /* Pose motor sah: seluruh tapak di permukaan yang diizinkan
+     DAN seluruh badan tidak menimpa struktur padat apa pun. */
+  function bikePoseAllowed(x, z, rot, ownBike, allowApron) {
+    return bikeFootprintAllowed(x, z, rot, allowApron) &&
+      !bikeCollidesAt(x, z, rot, ownBike);
   }
   /* Graf jalan untuk Pesan Gojek: pengemudi datang menyusuri jalan
      dari pangkalan ke titik jemput player, lalu ke tujuan pilihan. */
@@ -3604,11 +3770,15 @@
         edges[b].push({ to: a, len: len });
       }
     });
+    /* Antar-ruas hanya menyambung di titik simpang yang sebenarnya
+       (ujung ruas yang berimpit di node). Sambungan longgar antar
+       titik dekat simpang membuat rute memotong sudut trotoar/
+       baji rumput di antara lengan, jadi tidak dipakai. */
     for (var i = 0; i < nodes.length; i++) {
       for (var j = i + 1; j < nodes.length; j++) {
         if (nodes[i].line === nodes[j].line) continue;
         var d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].z - nodes[j].z);
-        if (d < 7.5) {
+        if (d < 1.2) {
           edges[i].push({ to: j, len: d + 1.5 });
           edges[j].push({ to: i, len: d + 1.5 });
         }
@@ -3675,29 +3845,56 @@
     var pathIdx = [], cur = END;
     while (cur !== -1 && cur !== START) { pathIdx.push(cur); cur = prev[cur]; }
     pathIdx.reverse();
-    var center = [[fromX, fromZ], [startSnap.x, startSnap.z]];
+    /* Keluar-masuk apron pangkalan hanya lewat pintu masuk
+       resminya: titik wajib (bertanda) disisipkan supaya rute
+       tidak pernah garis lurus diagonal dari titik parkir
+       memotong trotoar/rumput atau menembus shelter/bangku. */
+    function baseApronAt(x, z) {
+      for (var bi = 0; bi < GOJEK_BASES.length; bi++) {
+        var ap = GOJEK_BASES[bi].apron;
+        if (x >= ap[0] && x <= ap[2] && z >= ap[1] && z <= ap[3])
+          return GOJEK_BASES[bi].id;
+      }
+      return null;
+    }
+    var fromBase = baseApronAt(fromX, fromZ);
+    var toBase = baseApronAt(toX, toZ);
+    var center = [[fromX, fromZ, 1]];
+    if (fromBase === "alun")
+      center.push([15.5, 79.2, 1], [16, 75, 1], [17, 71, 1]);
+    else if (fromBase === "stadion")
+      center.push([-107, -202, 1], [-110.5, -201.5, 1]);
+    center.push([startSnap.x, startSnap.z]);
     pathIdx.forEach(function (idx) {
       if (idx < N) center.push([nodes[idx].x, nodes[idx].z]);
     });
-    center.push([endSnap.x, endSnap.z], [toX, toZ]);
+    center.push([endSnap.x, endSnap.z]);
+    if (toBase === "alun")
+      center.push([18, 72, 1], [18, 76, 1], [18.5, 80, 1],
+        [22, 82, 1], [25.5, 80.5, 1], [25.5, 79.2, 1]);
+    else if (toBase === "stadion")
+      center.push([-110.5, -202, 1], [-107, -202, 1]);
+    center.push([toX, toZ, 1]);
     // geser titik tengah ke lajur kiri arah perjalanan; titik snap
     // awal/akhir digeser menurut arah jalan di titik itu, bukan
     // menurut garis ke titik luar jalan (yang membuat loop kecil
     // berputar di titik jemput/tujuan)
     var lane = center.map(function (pt, idx) {
-      if (idx === 0 || idx === center.length - 1) return pt;
-      var a, b;
-      if (idx === 1) { a = center[1]; b = center[2]; }
-      else if (idx === center.length - 2) { a = center[idx - 1]; b = center[idx]; }
-      else { a = center[idx - 1]; b = center[idx + 1]; }
+      if (pt[2]) return pt; // titik wajib pintu masuk: tidak digeser lajur
+      var a = center[idx - 1], b = center[idx + 1];
+      if (!a || a[2]) a = pt;
+      if (!b || b[2]) b = pt;
       var dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
       return [pt[0] + dz / len * 2.7, pt[1] - dx / len * 2.7];
     });
-    // buang titik yang terlalu rapat supaya lengkung halus
+    // buang titik yang terlalu rapat supaya lengkung halus,
+    // titik wajib pintu masuk selalu dipertahankan
     var out = [lane[0]];
     for (var m = 1; m < lane.length - 1; m++) {
       var last = out[out.length - 1];
-      if (Math.hypot(lane[m][0] - last[0], lane[m][1] - last[1]) > 3.2) out.push(lane[m]);
+      if (lane[m][2] ||
+          Math.hypot(lane[m][0] - last[0], lane[m][1] - last[1]) > 3.2)
+        out.push(lane[m]);
     }
     out.push(lane[lane.length - 1]);
     return out;
@@ -7245,16 +7442,15 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       return bike;
     }
     function buildGojekBase(base) {
-      // lahan parkir sendiri di luar trotoar: beton gelap bergaris parkir,
-      // trotoar di depannya bersih utuh, hanya pintu masuk yang menyeberang.
-      // pintu masuk hanya menyeberangi trotoar sampai tepi aspal,
-      // tidak pernah menutup badan jalan/marka
+      // lahan parkir pangkalan adalah permukaan ASPAL resmi yang
+      // menyatu dengan jaringan jalan (warna/tekstur aspal yang
+      // sama), bergaris parkir; trotoar di depannya bersih utuh,
+      // hanya pintu masuk aspal yang menyeberanginya sampai tepi
+      // aspal jalan, tidak pernah menutup badan jalan/marka
       var entrance = base.id === "alun" ? [14, 71.4, 22, 75.5]
         : [-110.8, -206, -104.6, -198];
-      // pintu masuk di atas permukaan jalan (0,16 > 0,14): potongan
-      // trotoar terlihat jelas sampai tepi aspal, aspal tidak tertutup
-      g.add(flatShape(rectPoly(entrance), 0.16, 0x9aa2a6, null, 0.95, "concrete"));
-      g.add(flatShape(rectPoly(base.apron), 0.05, 0x8f979c, null, 0.95, "concrete"));
+      g.add(flatShape(rectPoly(entrance), 0.16, 0x4b5158, null, 0.97, "asphalt"));
+      g.add(flatShape(rectPoly(base.apron), 0.05, 0x4b5158, null, 0.97, "asphalt"));
       var lotW = base.apron[2] - base.apron[0], lotD = base.apron[3] - base.apron[1];
       var lotCx = (base.apron[0] + base.apron[2]) / 2;
       var lotCz = (base.apron[1] + base.apron[3]) / 2;
@@ -8882,7 +9078,11 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       var cx = clamp(candidates[i][0], -330, 350);
       var cz = clamp(candidates[i][1], -350, 130);
       probe.x = cx; probe.z = cz;
-      if (!collidesAt(probe, cx, cz)) return { x: cx, z: cz };
+      // turun hanya di tepi jalan yang sah: aspal/trotoar tepi
+      // jalan atau apron gerbang/pangkalan, bebas tabrakan
+      var nearSpot = nearestRoadPoint(cx, cz);
+      var roadside = inGojekApron(cx, cz) || (nearSpot && nearSpot.dist <= 8.9);
+      if (roadside && !collidesAt(probe, cx, cz)) return { x: cx, z: cz };
     }
     return { x: candidates[0][0], z: candidates[0][1] };
   }
@@ -8918,15 +9118,16 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     }
     bike.group.visible = true;
     bike.solid.minY = 0; bike.solid.maxY = 1.65;
-    var probe = { x: 0, z: 0, y: 0, vy: 0, groundY: 0, cfg: me.cfg, ridingBike: bike };
     for (var i = 0; i < candidates.length; i++) {
       var c = candidates[i];
-      if (!bikeFootprintAllowed(c.x, c.z, c.rot)) continue;
-      if (Math.hypot(c.x - me.x, c.z - me.z) < 1.7) continue;
+      // spawn hanya di lajur tepi aspal dekat player, seluruh badan
+      // motor di aspal dan tidak menimpa bangunan/objek/motor lain
+      if (!bikePoseAllowed(c.x, c.z, c.rot, bike, false)) continue;
+      var distMe = Math.hypot(c.x - me.x, c.z - me.z);
+      if (distMe < 1.7 || distMe > 10) continue;
       bike.x = c.x; bike.z = c.z; bike.rot = c.rot;
       syncBike(bike, 0);
-      probe.x = c.x; probe.z = c.z;
-      if (!collidesAt(probe, c.x, c.z)) return bike;
+      return bike;
     }
     bike.group.visible = false;
     bike.solid.minY = 90; bike.solid.maxY = 91;
@@ -8961,7 +9162,19 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     var near = nearestRoadPoint(me.x, me.z);
     if (!near) return { x: me.x, z: me.z };
     var side = (me.x - near.x) * near.tz - (me.z - near.z) * near.tx >= 0 ? 1 : -1;
-    return { x: near.x + near.tz * 3.8 * side, z: near.z - near.tx * 3.8 * side };
+    /* Titik jemput di lajur tepi aspal; di dekat ujung jalan/
+       belokan tajam digeser mendekati garis tengah sampai seluruh
+       tapak motor berhenti di aspal untuk kedua arah hadap. */
+    var rotA = Math.atan2(near.tx, near.tz);
+    var lats = [3.8, 3.2, 2.6, 2.0, 1.4];
+    for (var i = 0; i < lats.length; i++) {
+      var px = near.x + near.tz * lats[i] * side;
+      var pz = near.z - near.tx * lats[i] * side;
+      if (bikeFootprintAllowed(px, pz, rotA, false) &&
+          bikeFootprintAllowed(px, pz, rotA + Math.PI, false))
+        return { x: px, z: pz };
+    }
+    return { x: near.x + near.tz * 1.4 * side, z: near.z - near.tx * 1.4 * side };
   }
   /* ---- rute pulang pengemudi (bisa beberapa sekaligus) ---- */
   function returnRideFor(bike) {
@@ -8970,6 +9183,17 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     return null;
   }
   function startDriverReturn(ride) {
+    if (ride.route.violations > 0) {
+      // rute pulang tidak terbukti bersih di aspal: pengemudi
+      // menunggu di tepi jalan (tetap bisa menerima pesanan),
+      // tidak pernah dipaksa jalan menembus bangunan/trotoar
+      ride.bike.state = "waiting";
+      ride.bike.speed = 0; ride.bike.lean = 0;
+      ride.bike.driverRiding = true;
+      ride.bike.passengerWaiting = false;
+      syncBike(ride.bike, 0);
+      return;
+    }
     ride.returning = true;
     driverReturnRides.push(ride);
     ride.bike.state = "return";
@@ -9092,7 +9316,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     // keluar apron lewat rute graf semula, bukan busur putar balik
     var snap0 = snapRoadLine(bike.x, bike.z);
     if (!snap0 || snap0.dist > 6.5) {
-      return { route: prepareRoute(directPts), initialSpeed: 0,
+      return { route: prepareRouteSafe(directPts, bike).route, initialSpeed: 0,
         turnaround: false, turnaroundEnd: 0 };
     }
     // arah awal rute graf (titik +-10 m dan +-18 m pertama)
@@ -9156,7 +9380,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
             if (idx < restF.length - 1 && restAccF < 6) return;
             ptsB.push(pt);
           });
-          return { route: prepareRoute(ptsB), initialSpeed: curSpeed,
+          return { route: prepareRouteSafe(ptsB, bike).route, initialSpeed: curSpeed,
             turnaround: false, turnaroundEnd: 0 };
         }
       }
@@ -9172,7 +9396,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
           return;
         ptsF.push(pt);
       });
-      return { route: prepareRoute(ptsF), initialSpeed: curSpeed,
+      return { route: prepareRouteSafe(ptsF, bike).route, initialSpeed: curSpeed,
         turnaround: false, turnaroundEnd: 0 };
     }
     // tujuan di belakang: putar balik mulus dari posisi sekarang
@@ -9194,7 +9418,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (built.violations === 0) break;
     }
     if (bestBuilt) return bestBuilt;
-    return { route: prepareRoute(directPts), initialSpeed: 0,
+    return { route: prepareRouteSafe(directPts, bike).route, initialSpeed: 0,
       turnaround: false, turnaroundEnd: 0 };
   }
   function buildTurnaroundRoute(bike, toX, toZ, curSpeed, leadWanted, radius) {
@@ -9235,7 +9459,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (idx < rest.length - 1 && restAcc < 6) return; // hindari goyangan snap
       pts.push(pt);
     });
-    var route = prepareRoute(pts);
+    var route = prepareRouteSafe(pts, bike).route;
     var turnaroundEnd = leadDist + Math.PI * radius + 7;
     /* Batas kecepatan busur ditegaskan: profil kelengkungan jendela
        lebar meremehkan busur pendek ini di pintu masuk/keluarnya,
@@ -9260,7 +9484,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     var auditEnd = Math.min(route.total, turnaroundEnd + 12);
     for (var d = 0; d <= auditEnd; d += 0.5) {
       var rp = routePointAt(route, d);
-      if (!bikeFootprintAllowed(rp.x, rp.z, rp.rot)) violations++;
+      if (!bikePoseAllowed(rp.x, rp.z, rp.rot, bike, true)) violations++;
       var dRot = rp.rot - prevRot;
       while (dRot > Math.PI) dRot -= Math.PI * 2;
       while (dRot < -Math.PI) dRot += Math.PI * 2;
@@ -9316,13 +9540,16 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (!parkedHome && !waiting && !returning) return;
       function buildTo(tx, tz) {
         return parkedHome
-          ? { route: prepareRoute(findRoadRoutePoints(bike.x, bike.z, tx, tz)),
+          ? { route: prepareRouteSafe(findRoadRoutePoints(bike.x, bike.z, tx, tz), bike).route,
               initialSpeed: 0, turnaround: false, turnaroundEnd: 0 }
           : buildBikeRoute(bike, tx, tz, returning ? ret.speed : 0);
       }
       var built = buildTo(pickup.x, pickup.z);
       var pickupEnd = pickupApproachPoint(built.route, pickup);
       if (pickupEnd.adjusted) built = buildTo(pickupEnd.x, pickupEnd.z);
+      // rute jemput yang tidak terbukti bersih di aspal tidak
+      // dijalankan; pengemudi lain yang rutenya bersih dipilih
+      if (built.route.violations > 0) return;
       // pengemudi yang sudah di jalan sedikit diutamakan, sisanya
       // murni rute jemput terpendek dari posisi masing-masing
       var score = built.route.total * (returning ? 0.85 : waiting ? 0.92 : 1);
@@ -9490,18 +9717,25 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       // hadap sekarang, putar balik mulus di aspal bila tujuan di
       // belakang (dari pangkalan tetap rute keluar apron semula)
       var end = destId === "tugu" ? [232.3, -172]
-        : destId === "stadion" ? [-119.7, -202]
+        : destId === "stadion" ? [-118.7, -202]
         : [gojekBaseById("alun").bikeX, gojekBaseById("alun").bikeZ];
       built = buildBikeRoute(bike, end[0], end[1], 0);
       route = built.route;
     } else if (destId === "tugu") {
       // dari pangkalan ke tepi jalan selatan bundaran menyusuri
       // graf jalan keluar apron (lajur kiri)
-      route = prepareRoute(findRoadRoutePoints(bike.x, bike.z, 232.3, -172));
+      route = prepareRouteSafe(findRoadRoutePoints(bike.x, bike.z, 232.3, -172), bike).route;
     } else {
       var routeRaw = GOJEK_ROUTES_RAW[opt.base.id + ">" + destId];
       if (!routeRaw) return;
-      route = prepareRoute(routeRaw);
+      route = prepareRouteSafe(routeRaw, bike).route;
+    }
+    if (route.violations > 0) {
+      // rute tidak terbukti bersih di aspal: tidak berangkat,
+      // pengemudi tidak dipaksa menembus bangunan/trotoar
+      showCityToast("Rute ke tujuan itu sedang tidak aman dilewati. Coba tujuan lain atau Naik Motor sendiri.");
+      sndClick();
+      return;
     }
     bike.state = "gojek";
     bike.speed = 0; bike.driverRiding = true; bike.passengerWaiting = false;
@@ -9562,7 +9796,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       // ke pangkalan timur stadion di lajur yang benar.
       startDriverReturn({ bike: bike, driver: driver,
         origin: "stadion", dest: "stadion",
-        route: prepareRoute(GOJEK_ROUTES_RAW["stadion-return"]),
+        route: prepareRouteSafe(GOJEK_ROUTES_RAW["stadion-return"], bike).route,
         dist: 0, speed: 0 });
       showCityToast("Sampai di tepi jalan dekat gerbang timur Stadion Kridanggo. " +
         "Pengemudi kembali ke pangkalan stadion.");
@@ -9700,7 +9934,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         var steer = clamp(latComp, -1, 1);
         var revTurn = steer * bike.speed * dt / 4.2;
         revTurn = clamp(revTurn, -0.85 * dt, 0.85 * dt);
-        if (!bikeFootprintAllowed(bike.x, bike.z, bike.rot + revTurn)) revTurn = 0;
+        if (!bikePoseAllowed(bike.x, bike.z, bike.rot + revTurn, bike, false)) revTurn = 0;
         bike.rot += revTurn;
         turnRate = dt > 0 ? revTurn / dt : 0;
       } else {
@@ -9711,7 +9945,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         var maxTurn = (Math.abs(bike.speed) < 1 ? 1.15 : clamp(30 / Math.abs(bike.speed), 0.95, 1.55)) * dt;
         var applied = clamp(dRot, -maxTurn, maxTurn);
         // berputar di tempat pun tidak boleh menyapu hidung/ekor ke trotoar
-        if (!bikeFootprintAllowed(bike.x, bike.z, bike.rot + applied)) applied = 0;
+        if (!bikePoseAllowed(bike.x, bike.z, bike.rot + applied, bike, false)) applied = 0;
         bike.rot += applied;
         turnRate = dt > 0 ? applied / dt : 0;
         var target = runToggle ? 36 : 29;
@@ -9749,24 +9983,31 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         vz += corrZ / corrD * corr;
       }
     }
-    var steps = Math.max(1, Math.ceil(Math.hypot(vx, vz) * dt / 0.22));
+    /* Gerak dipecah sub-langkah kecil dan HANYA pindah ke pose
+       yang seluruh tapaknya di aspal dan badannya tidak menimpa
+       bangunan/objek: kecepatan penuh, belok tajam, mundur, dan
+       menabrak sudut bangunan pun tidak bisa menembus. Menabrak
+       tepi/bangunan = berhenti atau meluncur wajar di sepanjang
+       tepi aspal (geser per sumbu), tidak teleport, dan selalu
+       bisa mundur/berputar menjauh karena pose sekarang sah. */
+    var steps = Math.max(1, Math.ceil(Math.hypot(vx, vz) * dt / 0.16));
     for (var i = 0; i < steps; i++) {
       var stepX = vx * dt / steps, stepZ = vz * dt / steps;
       var candX = bike.x + stepX, candZ = bike.z + stepZ;
-      if (bikeFootprintAllowed(candX, candZ, bike.rot) && !collidesAt(me, candX, candZ)) {
+      if (bikePoseAllowed(candX, candZ, bike.rot, bike, false)) {
         bike.x = candX; bike.z = candZ;
-      } else if (bikeFootprintAllowed(bike.x + stepX, bike.z, bike.rot) &&
-                 !collidesAt(me, bike.x + stepX, bike.z)) {
+      } else if (stepX !== 0 &&
+                 bikePoseAllowed(bike.x + stepX, bike.z, bike.rot, bike, false)) {
         bike.x += stepX; bike.speed *= 0.72;
-      } else if (bikeFootprintAllowed(bike.x, bike.z + stepZ, bike.rot) &&
-                 !collidesAt(me, bike.x, bike.z + stepZ)) {
+      } else if (stepZ !== 0 &&
+                 bikePoseAllowed(bike.x, bike.z + stepZ, bike.rot, bike, false)) {
         bike.z += stepZ; bike.speed *= 0.72;
       } else {
-        bike.speed *= 0.42; // tepi jalan/bangunan/pagar/pohon menghalangi
+        bike.speed *= 0.42; // tepi aspal/bangunan/pagar/pohon menghalangi
       }
     }
-    bike.x = clamp(bike.x, -332, 352);
-    bike.z = clamp(bike.z, -352, 132);
+    // tanpa clamp batas dunia: clamp bisa menggeser motor keluar
+    // aspal di ujung jalan terminal; aspal sendiri yang membatasi
     syncBike(bike, dt);
     if (bike.stopping && Math.abs(bike.speed) < 0.4) { bike.speed = 0; doDismount(); }
   }
@@ -11531,6 +11772,24 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
   window.__miniNusantara = {
     bgmZoneAt: bgmZoneAt,
     bikeFootprintAllowed: bikeFootprintAllowed,
+    bikePoseAllowed: bikePoseAllowed,
+    asphaltPointAllowed: asphaltPointAllowed,
+    routeViolations: routeViolations,
+    prepareRouteSafe: prepareRouteSafe,
+    findRoadRoutePoints: findRoadRoutePoints,
+    buildBikeRoute: buildBikeRoute,
+    routePointAt: routePointAt,
+    roadSegments: ROAD_SEGMENTS_RAW,
+    roadFilletR: ROAD_FILLET_R,
+    gojekRoutesRaw: GOJEK_ROUTES_RAW,
+    gojekBases: GOJEK_BASES,
+    solidsList: function () {
+      return solids.map(function (s) {
+        return { kind: s.kind, cx: s.cx, cz: s.cz, hx: s.hx, hz: s.hz,
+          r: s.r, rot: s.rot, minY: s.minY, maxY: s.maxY, walk: s.walk,
+          ownerBike: !!s.ownerBike };
+      });
+    },
     state: function () {
       return {
         screen: screen, mode: mode,

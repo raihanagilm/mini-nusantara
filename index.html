@@ -3107,6 +3107,7 @@
           return [tg.pt[0] - d[0] * back, tg.pt[1] - d[1] * back];
         }
         forks.push({ asp: arc(R), kerb: arc(R - 0.35), grass: arc(R - 3.4),
+          border: arc(R - 3.75), // bingkai tepi luar trotoar 0,35 m
           e1: edgePt(tg1, d1), e2: edgePt(tg2, d2), node: node });
       }
     });
@@ -3148,6 +3149,23 @@
       bikeX: -103.2, bikeZ: -202, bikeRot: 0,
       apron: [-104.6, -212.5, -91, -194], dropX: -104.6, dropZ: -207.5 }
   ];
+  /* Registri SEMUA bangku di dunia: tiap bangku yang digambar wajib
+     ada di sini supaya aksi Duduk (shortcut tetap U) selalu muncul
+     saat player dekat, duduk menghadap arah bangku, lalu Berdiri.
+     rot = arah hadap duduk, rootY = tinggi akar player di atas
+     dudukan bangku itu, half = setengah panjang dudukan yang bisa
+     diduduki (player duduk di titik terdekat sepanjang bangku).
+     Isi: 5 bangku alun-alun, 2 bangku trotoar bundaran Tamansari,
+     2 bangku tunggu pangkalan gojek. Bangku tribun diatur aksi
+     Ikut Menonton (O), gamelan aksi Main Gamelan (Y). */
+  var BENCHES = BENCH_PTS.map(function (bp) {
+    return { x: bp[0], z: bp[1], rot: bp[2], rootY: 0.22, half: 0.95, where: "alun-alun" };
+  }).concat([
+    { x: 254.2, z: -187.6, rot: -2.53, rootY: 0.04, half: 0.95, where: "bundaran" },
+    { x: 215.8, z: -187.6, rot: 2.53, rootY: 0.04, half: 0.95, where: "bundaran" },
+    { x: 18, z: 86.45, rot: Math.PI, rootY: 0.23, half: 2.25, where: "pangkalan gojek alun" },
+    { x: -95.55, z: -202, rot: -Math.PI / 2, rootY: 0.23, half: 2.25, where: "pangkalan gojek stadion" }
+  ]);
   var GOJEK_ROUTES_RAW = {
     // alun -> stadion lewat Jl. Lap. Pancasila, Jl. Tentara Pelajar,
     // Jl. Osamaliki, Jl. Stadion, lalu Jl. Adi Sucipto ke gerbang timur
@@ -3818,6 +3836,7 @@
       new THREE.MeshStandardMaterial({ color: 0xa9b795, roughness: 1 }));
     base.rotation.x = -Math.PI / 2;
     base.position.set(0, -0.05, -80); // stadion barat laut sampai bundaran Tamansari timur laut
+    base.userData.globalGround = true; // tanah dasar selalu tampil
     base.receiveShadow = true;
     g.add(base);
     // petak lahan luar jalan, saling lepas dan bebas dari badan jalan
@@ -3827,6 +3846,7 @@
         new THREE.MeshStandardMaterial({ color: r[4], roughness: 1 }));
       p.rotation.x = -Math.PI / 2;
       p.position.set(r[0], 0.0, r[1]);
+      p.userData.globalGround = true;
       p.receiveShadow = true;
       g.add(p);
     });
@@ -4243,6 +4263,7 @@
        dinding relief gelap melingkar berukiran figur di bawah, tangga
        batu abu melingkar bertingkat, plaza batu. Menghadap TIMUR.   */
     var mon = new THREE.Group();
+    mon.userData.keepVisible = true; // landmark alun-alun: siluet jauh tanpa label
     mon.position.set(MON.x, 0.3, MON.z);
     mon.rotation.y = Math.PI; // muka monumen & patung menghadap timur (-x lokal)
     g.add(mon);
@@ -4946,14 +4967,26 @@
       return filletPath(seg, ROAD_FILLET_R[i]);
     });
     var junctionPts = ROAD_NODES;
-    var roadLabelPts = [[82.9,-8],[132,65.9],[-27,116],[-80.4,1],[-99,93],
-      [-186,-112],[-152,-79],[-266,-222],[-117,-238],
-      [234,-95],[300,-203],[244,-290],[180,-255]];
-    /* Dua kanvas permukaan jalan skala sama: barat (alun-alun +
-       stadion) dan timur (bundaran Tamansari + lengannya), yang
-       timur 2 mm di atas supaya sambungan Sudirman-Sukowati menyatu
-       tanpa kedip. Marka ring bundaran tidak digambar (lalu lintas
-       memutar, bukan dua arah). */
+    // [x, z, setengah panjang label] — marka putus tidak boleh
+    // menimpa tulisan nama jalan di aspal
+    var roadLabelPts = [[82.9,-8,15],[132,65.9,13],[-27,116,15],[-80.4,1,12],[-99,93,13],
+      [-186,-112,13],[-152,-79,15],[-266,-222,13],[-117,-238,15],
+      [234,-95,15],[300,-203,13],[244,-290,13],[180,-255,14]];
+    // pusat zebra cross: alun-alun selatan/timur + empat lengan
+    // bundaran (tepat di garis tengah lengan, 15 m dari simpang ring)
+    var zebraPts = [[-6,65.9],[82.9,13],[235,-174],[275.4,-207.9],
+      [240.8,-255.5],[202.3,-239.7]];
+    var terminalPts = [];
+    ROAD_SEGMENTS_RAW.forEach(function (seg, ri) {
+      if (ROAD_CAPS[ri][0]) terminalPts.push(seg[0]);
+      if (ROAD_CAPS[ri][1]) terminalPts.push(seg[seg.length - 1]);
+    });
+    /* Dua kanvas permukaan jalan: barat (alun-alun + stadion) dan
+       timur (bundaran Tamansari + lengannya), yang timur 2 mm di
+       atas supaya sambungan Sudirman-Sukowati menyatu tanpa kedip.
+       Pola paving/aspal kedua kanvas dikunci ke koordinat dunia
+       yang sama (fase & skala identik), jadi sambungan dua kanvas
+       tidak menunjukkan garis pola dobel/bergeser. */
     function paintRoadNetwork(indices, SIZE, centerX, centerZ, planeY) {
       var PX = 4096, S = PX / SIZE;
       var cv = document.createElement("canvas");
@@ -4961,33 +4994,47 @@
       var ctx = cv.getContext("2d");
       function X(wx) { return (wx - centerX + SIZE / 2) * S; }
       function Y(wz) { return (wz - centerZ + SIZE / 2) * S; }
-      // pola trotoar: ubin paving 1,56 m, sejajar sumbu dunia
+      // pola trotoar: ubin paving 1,56 m sejajar sumbu dunia.
+      // Ubin digambar besar (256 px = 6,25 m dunia) lalu pola
+      // ditransformasikan ke skala & fase koordinat dunia, sama
+      // persis di kanvas barat dan timur: tidak ada sambungan
+      // pola bergeser di pertemuan Sudirman-Sukowati.
+      var TILE_M = 6.25, tilePx = 256;
       var tile = document.createElement("canvas");
-      var tilePx = Math.round(6.25 * S);
       tile.width = tilePx; tile.height = tilePx;
       var tg = tile.getContext("2d");
       tg.fillStyle = "#ddd6c4"; tg.fillRect(0, 0, tilePx, tilePx);
-      for (var ti = 0; ti < 260; ti++) {
-        tg.fillStyle = hash(ti, 11) < 0.5 ? "#d2cab6" : "#eae4d4";
-        tg.fillRect(hash(ti, 12) * tilePx, hash(ti, 13) * tilePx, 3, 3);
+      for (var ti = 0; ti < 900; ti++) {
+        tg.fillStyle = hash(ti, 11) < 0.5 ? "#d6cdb8" : "#e7e0cd";
+        tg.fillRect(hash(ti, 12) * tilePx, hash(ti, 13) * tilePx, 7, 7);
       }
-      tg.strokeStyle = "#a89e88"; tg.lineWidth = Math.max(1.5, 0.09 * S);
+      tg.strokeStyle = "#b3a98f"; tg.lineWidth = 5; // nat +-0,12 m, tidak putus-putus
       for (var tl = 0; tl <= 4; tl++) {
         var lp = tl * tilePx / 4;
         tg.beginPath(); tg.moveTo(lp, 0); tg.lineTo(lp, tilePx); tg.stroke();
         tg.beginPath(); tg.moveTo(0, lp); tg.lineTo(tilePx, lp); tg.stroke();
       }
-      var pavingPat = ctx.createPattern(tile, "repeat");
-      // pola aspal: bintik halus
+      function worldPattern(tileCanvas) {
+        var pat = ctx.createPattern(tileCanvas, "repeat");
+        if (pat && pat.setTransform && typeof DOMMatrix !== "undefined") {
+          var k = TILE_M * S / tilePx, period = TILE_M * S;
+          var tx = ((X(0) % period) + period) % period;
+          var ty = ((Y(0) % period) + period) % period;
+          pat.setTransform(new DOMMatrix().translate(tx, ty).scale(k));
+        }
+        return pat;
+      }
+      var pavingPat = worldPattern(tile);
+      // pola aspal: bintik halus, fase dunia yang sama
       var atile = document.createElement("canvas");
       atile.width = tilePx; atile.height = tilePx;
       var ag = atile.getContext("2d");
       ag.fillStyle = "#4b5158"; ag.fillRect(0, 0, tilePx, tilePx);
-      for (var ai = 0; ai < 900; ai++) {
-        ag.fillStyle = hash(ai, 21) < 0.5 ? "#42484f" : "#565d64";
-        ag.fillRect(hash(ai, 22) * tilePx, hash(ai, 23) * tilePx, 2.5, 2.5);
+      for (var ai = 0; ai < 2600; ai++) {
+        ag.fillStyle = hash(ai, 21) < 0.5 ? "#454b52" : "#535a61";
+        ag.fillRect(hash(ai, 22) * tilePx, hash(ai, 23) * tilePx, 5, 5);
       }
-      var asphaltPat = ctx.createPattern(atile, "repeat");
+      var asphaltPat = worldPattern(atile);
       function strokeRoads(widthM, style) {
         ctx.strokeStyle = style; ctx.fillStyle = style;
         ctx.lineWidth = widthM * S;
@@ -5008,6 +5055,7 @@
           });
         });
       }
+      strokeRoads(18.5, "#8f8672");          // bingkai tepi luar trotoar 0,35 m
       strokeRoads(17.8, pavingPat);          // trotoar kedua sisi semua jalan
       strokeRoads(11.7, "#9a927e");          // kanstin tepi aspal
       strokeRoads(11, asphaltPat);           // aspal menyatu di persimpangan
@@ -5028,23 +5076,100 @@
         if (Math.abs(nose.node[0] - centerX) > SIZE / 2 ||
             Math.abs(nose.node[1] - centerZ) > SIZE / 2) return;
         fillPoly(nose.asp.concat([nose.e2, nose.node, nose.e1]), asphaltPat);
+        fillPoly(nose.border.concat(nose.grass.slice().reverse()), "#8f8672");
         fillPoly(nose.grass.concat(nose.asp.slice().reverse()), pavingPat);
         fillPoly(nose.kerb.concat(nose.asp.slice().reverse()), "#9a927e");
       });
+      /* Garis tepi aspal menerus di kedua sisi (offset 4,9 m dari
+         garis tengah, di dalam kanstin 5,5 m): lebar lajur terbaca
+         konsisten di semua ruas dan lengkung. Garis putus hanya di
+         simpang (masuk aspal ruas lain), zebra, dan pintu masuk —
+         tidak pernah menyeberangi persimpangan atau trotoar. */
+      function distToOtherRoad(x, z, own) {
+        var best = Infinity;
+        ROAD_SEGMENTS_RAW.forEach(function (line, li) {
+          if (li === own) return;
+          for (var i = 1; i < line.length; i++) {
+            var ax = line[i-1][0], az = line[i-1][1], bx = line[i][0], bz = line[i][1];
+            var dx = bx-ax, dz = bz-az, len2 = dx*dx+dz*dz || 1;
+            var f = Math.max(0, Math.min(1, ((x-ax)*dx+(z-az)*dz)/len2));
+            var d = Math.hypot(x-(ax+dx*f), z-(az+dz*f));
+            if (d < best) best = d;
+          }
+        });
+        return best;
+      }
+      var drivewayPts = [[18,65.9],[-116,-202],[-266,-225],[-185,-113]];
+      function markingSkip(x, z, nodeR, zebraR) {
+        var i;
+        for (i = 0; i < junctionPts.length; i++)
+          if (Math.hypot(x - junctionPts[i][0], z - junctionPts[i][1]) < nodeR) return true;
+        for (i = 0; i < zebraPts.length; i++)
+          if (Math.hypot(x - zebraPts[i][0], z - zebraPts[i][1]) < zebraR) return true;
+        for (i = 0; i < drivewayPts.length; i++)
+          if (Math.hypot(x - drivewayPts[i][0], z - drivewayPts[i][1]) < 7.5) return true;
+        return false;
+      }
+      ctx.strokeStyle = "rgba(245,238,218,0.92)";
+      ctx.lineWidth = 0.32 * S;
+      ctx.lineCap = "butt"; ctx.lineJoin = "round";
+      indices.forEach(function (ri) {
+        var road = allRoads[ri];
+        [-4.9, 4.9].forEach(function (off) {
+          var run = [];
+          function flush() {
+            if (run.length > 1) {
+              ctx.beginPath();
+              run.forEach(function (pt, i) {
+                if (i === 0) ctx.moveTo(X(pt[0]), Y(pt[1]));
+                else ctx.lineTo(X(pt[0]), Y(pt[1]));
+              });
+              ctx.stroke();
+            }
+            run = [];
+          }
+          road.forEach(function (pt, i) {
+            var p0 = road[Math.max(0, i - 1)], p1 = road[Math.min(road.length - 1, i + 1)];
+            var dx = p1[0] - p0[0], dz = p1[1] - p0[1], len = Math.hypot(dx, dz) || 1;
+            var ex = pt[0] - dz / len * off, ez = pt[1] + dx / len * off;
+            if (markingSkip(ex, ez, 9.5, 6.5) || distToOtherRoad(ex, ez, ri) < 5.65) flush();
+            else run.push([ex, ez]);
+          });
+          flush();
+        });
+      });
+      /* Marka lajur melingkar ring bundaran: garis putus mengikuti
+         ring R26, putus di mulut tiap lengan. */
+      if (Math.abs(TUGU.x - centerX) < SIZE / 2 && Math.abs(TUGU.z - centerZ) < SIZE / 2) {
+        ctx.strokeStyle = "rgba(245,238,218,0.9)";
+        ctx.lineWidth = 0.36 * S;
+        ctx.setLineDash([3 * S, 4 * S]);
+        var armAngles = [Math.PI / 2, 0.174, -1.396, -2.478].sort(function (a, b) { return a - b; });
+        for (var aa = 0; aa < armAngles.length; aa++) {
+          var aFrom = armAngles[aa] + 0.44;
+          var aTo = armAngles[(aa + 1) % armAngles.length] - 0.44;
+          if (aTo <= aFrom) aTo += Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(X(TUGU.x), Y(TUGU.z), TUGU.r * S, aFrom, aTo);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
       // marka tengah: garis putus 3 m tiap 7 m di garis tengah aspal,
-      // putus di simpang, label jalan, dan zebra cross
+      // putus di simpang, label jalan, zebra, pintu masuk, median
+      // patung Sudirman, dan ujung terminal jalan
       ctx.strokeStyle = "#f5eeda";
       ctx.lineWidth = 0.42 * S;
       ctx.lineCap = "butt";
       function dashSkip(x, z) {
         var i;
-        for (i = 0; i < junctionPts.length; i++)
-          if (Math.hypot(x - junctionPts[i][0], z - junctionPts[i][1]) < 13) return true;
+        if (markingSkip(x, z, 13, 8.5)) return true;
         for (i = 0; i < roadLabelPts.length; i++)
-          if (Math.hypot(x - roadLabelPts[i][0], z - roadLabelPts[i][1]) < 11) return true;
-        if (Math.hypot(x + 6, z - 65.9) < 8) return true;    // zebra selatan
-        if (Math.hypot(x - 82.9, z - 13) < 8) return true;   // zebra timur
-        if (x > 8 && x < 28 && Math.abs(z - 65.9) < 4) return true; // pintu pangkalan alun
+          if (Math.hypot(x - roadLabelPts[i][0], z - roadLabelPts[i][1]) <
+              roadLabelPts[i][2] + 2.5) return true;
+        for (i = 0; i < terminalPts.length; i++)
+          if (Math.hypot(x - terminalPts[i][0], z - terminalPts[i][1]) < 7) return true;
+        if (Math.abs(x - 235) < 5 && z > -168 && z < -146) return true; // median Sudirman
         return false;
       }
       var paintedDashes = [];
@@ -5090,6 +5215,7 @@
       // di atas rumput lapangan (0,12): sudut rumput yang lancip
       // tertutup trotoar, tepi rumput mengikuti lengkung trotoar
       plane.position.set(centerX, planeY, centerZ);
+      plane.userData.globalGround = true; // jaringan jalan selalu tampil
       plane.receiveShadow = true;
       g.add(plane);
     }
@@ -5148,7 +5274,7 @@
       var goal = new THREE.Group();
       goal.position.set(ST.x, 0.13, gz);
       goal.rotation.y = side > 0 ? Math.PI : 0;
-      goal.userData.keepVisible = true; // tiang/mistar/jaring/skor selalu tampil
+      // gawang detail kawasan stadion: hanya tampil saat fokus di stadion
       goalGroups.push(goal);
       cbox(goal, 0.54, 2.9, 0.54, 0xffffff, -3.66, 1.45, 0);
       cbox(goal, 0.54, 2.9, 0.54, 0xffffff, 3.66, 1.45, 0);
@@ -5379,7 +5505,9 @@
        trotoar di tengah, sejajar dinding belakang tribun. */
     g.add(flatShape(rectPoly([-257.1, -262, -254, -188]), 0.045, 0x6fae52, null, 1, "grass"));
     g.add(flatShape(rectPoly([-254, -258, -248.8, -192]), 0.05, ASPH, null, 0.98, "asphalt"));
-    g.add(flatShape(rectPoly([-260.5, -229, -248.8, -221]), 0.055, 0x9aa2a6, null, 0.95, "concrete")); // akses masuk
+    // akses masuk di atas permukaan jalan (0,16 > 0,14): terlihat
+    // menyeberangi trotoar sampai tepi aspal x-260,5, tidak menutup aspal
+    g.add(flatShape(rectPoly([-260.5, -229, -248.8, -221]), 0.16, 0x9aa2a6, null, 0.95, "concrete"));
     for (var pl = -254; pl <= -196; pl += 6.2) {
       if (pl > -232 && pl < -218) continue; // bebas akses masuk
       var pline = cbox(g, 4.6, 0.04, 0.28, 0xf5eeda, -251.4, 0.15, pl);
@@ -5407,14 +5535,14 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     // ke trotoar jalan raya, lebar 8 m, warna/ubin sama dengan trotoar,
     // ujung timur/selatan berhenti tepat di tepi trotoar (tidak
     // menggantung di rumput, tidak menonjol ke aspal)
-    g.add(flatShape(rectPoly([-136, ST.z + 19.5, -124.6, ST.z + 26.5]), 0.05, 0xddd6c4, null, 0.95, "paving"));
-    g.add(flatShape(rectPoly([ST.x - 3.5, -135, ST.x + 3.5, -120.6]), 0.05, 0xddd6c4, null, 0.95, "paving"));
-    [[-130.3, ST.z + 19.3, 11.4, 0.4], [-130.3, ST.z + 26.7, 11.4, 0.4]].forEach(function (kb) {
+    g.add(flatShape(rectPoly([-136, ST.z + 19.5, -125.3, ST.z + 26.5]), 0.05, 0xddd6c4, null, 0.95, "paving"));
+    g.add(flatShape(rectPoly([ST.x - 3.5, -135, ST.x + 3.5, -122.9]), 0.05, 0xddd6c4, null, 0.95, "paving"));
+    [[-130.65, ST.z + 19.3, 10.7, 0.4], [-130.65, ST.z + 26.7, 10.7, 0.4]].forEach(function (kb) {
       var kerb = cbox(g, kb[2], 0.1, kb[3], 0x9a927e, kb[0], 0.07, kb[1]);
       kerb.castShadow = false;
     });
-    [[ST.x - 3.7, -127.8], [ST.x + 3.7, -127.8]].forEach(function (kb) {
-      var kerb2 = cbox(g, 0.4, 0.1, 14.4, 0x9a927e, kb[0], 0.07, kb[1]);
+    [[ST.x - 3.7, -128.95], [ST.x + 3.7, -128.95]].forEach(function (kb) {
+      var kerb2 = cbox(g, 0.4, 0.1, 12.1, 0x9a927e, kb[0], 0.07, kb[1]);
       kerb2.castShadow = false;
     });
     // tiang gerbang timur & selatan: pagar utuh, bukaan hanya di gerbang
@@ -6424,13 +6552,20 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       });
     });
 
-    // zebra cross di empat lengan, di luar ring bundaran
-    [[0, 1], [0.985, 0.174], [0.174, -0.985], [-0.788, -0.616]].forEach(function (dir) {
+    // zebra cross di empat lengan, di luar ring bundaran: pusat
+    // tepat di garis tengah lengan (15 m dari simpang ring),
+    // balok sejajar arah lalu lintas seperti zebra alun-alun,
+    // lima balok melintang selebar 7,6 m di dalam aspal 11 m
+    [[[235,-189],[235,-140]], [[260.6,-210.5],[292,-205]],
+     [[239.5,-240.6],[243,-282]], [[214.5,-231],[182,-254]]].forEach(function (arm) {
+      var adx = arm[1][0] - arm[0][0], adz = arm[1][1] - arm[0][1];
+      var alen = Math.hypot(adx, adz) || 1;
+      adx /= alen; adz /= alen;
+      var cx2 = arm[0][0] + adx * 15, cz2 = arm[0][1] + adz * 15;
       for (var zi2 = -2; zi2 <= 2; zi2++) {
-        var stripe2 = cbox(g, 8.2, 0.06, 0.95, 0xf2f0e6,
-          TUGU.x + dir[0] * (41 + zi2 * 1.9), 0.17,
-          TUGU.z + dir[1] * (41 + zi2 * 1.9));
-        stripe2.rotation.y = Math.atan2(dir[0], dir[1]);
+        var stripe2 = cbox(g, 0.95, 0.06, 5.0, 0xf2f0e6,
+          cx2 - adz * zi2 * 1.9, 0.17, cz2 + adx * zi2 * 1.9);
+        stripe2.rotation.y = Math.atan2(adx, adz);
         stripe2.castShadow = false;
       }
     });
@@ -6769,7 +6904,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       // tidak pernah menutup badan jalan/marka
       var entrance = base.id === "alun" ? [14, 71.4, 22, 75.5]
         : [-110.8, -206, -104.6, -198];
-      g.add(flatShape(rectPoly(entrance), 0.055, 0x9aa2a6, null, 0.95, "concrete"));
+      // pintu masuk di atas permukaan jalan (0,16 > 0,14): potongan
+      // trotoar terlihat jelas sampai tepi aspal, aspal tidak tertutup
+      g.add(flatShape(rectPoly(entrance), 0.16, 0x9aa2a6, null, 0.95, "concrete"));
       g.add(flatShape(rectPoly(base.apron), 0.05, 0x8f979c, null, 0.95, "concrete"));
       var lotW = base.apron[2] - base.apron[0], lotD = base.apron[3] - base.apron[1];
       var lotCx = (base.apron[0] + base.apron[2]) / 2;
@@ -6865,12 +7002,23 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     buildZoneDetail(g);
   }
 
-  /* Pemuatan per kawasan: detail kecil tiap kawasan (bangku tribun,
-     pagar, bunga, lampu, pohon instans, marka) hanya digambar saat
-     kawasan dekat player/kamera; bangunan besar tetap terlihat dari
-     jauh sebagai siluet. Posisi & bentuk bangunan tidak diubah. */
+  /* Render per kawasan, fokus hanya area player/kamera:
+     - semua mesh kawasan (detail kecil DAN bangunan/lapangan besar:
+       tribun, lintasan, annex, gawang, lapangan alun, pagar, pohon,
+       lampu, bangku, papan nama) hanya digambar bila titik tengahnya
+       dalam 230 m dari fokus; kawasan jauh tidak bocor sama sekali
+     - yang selalu tampil hanya tanah dasar, jaringan jalan, dan
+       landmark besar tanpa label: Tugu Jam, Patung Sudirman,
+       Monumen Pahlawan (keepVisible)
+     - NPC kawasan jauh disembunyikan (170 m), label nama hanya
+       dalam 95 m dari fokus (di updateNpcLabels)
+     - pengecualian hanya tampilan Dari Atas mode Tonton
+       (camDist > 330): semua kawasan memang diminta terlihat */
+  var ZONE_CENTERS = { alun: [0, 0], stadion: null, tugu: null };
   function buildZoneDetail(g) {
     zoneDetail = { alun: [], stadion: [], tugu: [] };
+    ZONE_CENTERS.stadion = [ST.x, ST.z];
+    ZONE_CENTERS.tugu = [TUGU.x, TUGU.z];
     // WAJIB sebelum klasifikasi: grup bergeser (tugu di 235,-215,
     // lampu, bangku) matrixWorld-nya masih identitas sebelum render
     // pertama, jadi tanpa ini detailnya tercatat di titik asal (0,0)
@@ -6879,37 +7027,47 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     g.updateMatrixWorld(true);
     var actorRoots = npcs.map(function (n) { return n.root; });
     Object.keys(playerModels).forEach(function (k) { actorRoots.push(playerModels[k].root); });
-    var box = new THREE.Box3(), size = new THREE.Vector3(), center = new THREE.Vector3();
+    var box = new THREE.Box3(), center = new THREE.Vector3();
     g.traverse(function (obj) {
       if (!obj.isMesh) return;
-      var node = obj, isActor = false;
+      var node = obj, skip = false;
       while (node) {
-        if (actorRoots.indexOf(node) >= 0 || (node.userData && node.userData.keepVisible)) {
-          isActor = true; break;
+        if (actorRoots.indexOf(node) >= 0 ||
+            (node.userData && (node.userData.keepVisible || node.userData.globalGround))) {
+          skip = true; break;
         }
         node = node.parent;
       }
-      if (isActor || obj === playerBallMesh || obj === stadiumBall || obj === ballMesh) return;
+      if (skip || obj === playerBallMesh || obj === stadiumBall || obj === ballMesh) return;
       box.setFromObject(obj);
       if (box.isEmpty()) return;
-      box.getSize(size); box.getCenter(center);
-      var instanced = obj.isInstancedMesh && obj.count > 16;
-      var small = size.x < 19 && size.z < 19 && size.y < 15;
-      if (!instanced && !small) return; // bangunan/jalan/lapangan besar: selalu tampil
-      var zone = center.x > 120 ? "tugu"
-        : (center.x < -105 || center.z < -100) ? "stadion" : "alun";
+      box.getCenter(center);
+      obj.userData.zoneCenter = [center.x, center.z];
+      obj.userData.zoneVisible = true;
+      var zone = "alun", bestD = Infinity;
+      Object.keys(ZONE_CENTERS).forEach(function (zn) {
+        var c = ZONE_CENTERS[zn];
+        var d = Math.hypot(center.x - c[0], center.z - c[1]);
+        if (d < bestD) { bestD = d; zone = zn; }
+      });
       zoneDetail[zone].push(obj);
     });
   }
   function updateZoneDetail(focusX, focusZ, camDist) {
-    var overview = camDist > 175;
+    var overview = mode === "tonton" && camDist > 330;
     ["alun", "stadion", "tugu"].forEach(function (zone) {
-      var cx = zone === "stadion" ? ST.x : zone === "tugu" ? TUGU.x : 0,
-          cz = zone === "stadion" ? ST.z : zone === "tugu" ? TUGU.z : 0;
-      var show = overview || Math.hypot(focusX - cx, focusZ - cz) < 245;
-      if (show === zoneShown[zone]) return;
-      zoneShown[zone] = show;
-      zoneDetail[zone].forEach(function (obj) { obj.visible = show; });
+      var c = ZONE_CENTERS[zone] || [0, 0];
+      zoneShown[zone] = overview || Math.hypot(focusX - c[0], focusZ - c[1]) < 200;
+      zoneDetail[zone].forEach(function (obj) {
+        var oc = obj.userData.zoneCenter || c;
+        var show = overview || Math.hypot(focusX - oc[0], focusZ - oc[1]) < 230;
+        obj.userData.zoneVisible = show;
+        obj.visible = show;
+      });
+    });
+    npcs.forEach(function (npc) {
+      npc.root.visible = overview || npc === selectedNpc ||
+        Math.hypot(npc.x - focusX, npc.z - focusZ) < 170;
     });
   }
 
@@ -7465,7 +7623,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     npc.root.position.set(npc.x,
       (npc.sitting ? (npc.sitting.type === "gamelan" ? -0.18
         : npc.sitting.type === "tribune" ? (npc.sitting.y || 2)
-        : npc.sitting.type === "motor" ? (npc.sitting.y || 0.34) : 0.02)
+        : npc.sitting.type === "motor" ? (npc.sitting.y || 0.34)
+        : npc.sitting.y !== undefined ? npc.sitting.y : 0.02)
         : (npc.groundY || 0) + 0.22) + npc.y, npc.z);
     npc.root.rotation.y = npc.rot;
     // berkedip
@@ -7703,12 +7862,17 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     return best;
   }
   function nearestBench(me) {
-    var best = null, bd = Infinity;
-    BENCH_PTS.forEach(function (bp) {
-      var d = Math.hypot(bp[0] - me.x, bp[1] - me.z);
-      if (d < bd) { bd = d; best = bp; }
+    // jarak ke ruas dudukan bangku (bukan hanya titik tengahnya),
+    // dari registri BENCHES: semua bangku di dunia ikut terhitung
+    var best = null, bd = Infinity, seatX = 0, seatZ = 0;
+    BENCHES.forEach(function (bp) {
+      var ax = Math.cos(bp.rot), az = -Math.sin(bp.rot); // sumbu panjang bangku
+      var along = clamp((me.x - bp.x) * ax + (me.z - bp.z) * az, -bp.half, bp.half);
+      var sx = bp.x + ax * along, sz = bp.z + az * along;
+      var d = Math.hypot(sx - me.x, sz - me.z);
+      if (d < bd) { bd = d; best = bp; seatX = sx; seatZ = sz; }
     });
-    return { bench: best, dist: bd };
+    return { bench: best, dist: bd, seatX: seatX, seatZ: seatZ };
   }
   function onPitch(me) {
     return Math.abs(me.x - ST.x) <= 31 && Math.abs(me.z - ST.z) <= 49 && (me.groundY || 0) < 0.6;
@@ -8879,12 +9043,12 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     var me = selectedNpc;
     if (me.sitting) { standUp(me); return; }
     var nb = nearestBench(me);
-    if (nb.dist > BENCH_RANGE) return;
+    if (nb.dist > BENCH_RANGE || !nb.bench) return;
     var bp = nb.bench;
-    me.sitting = { type: "bench" };
-    me.x = bp[0] + Math.sin(bp[2]) * 0.08;
-    me.z = bp[1] + Math.cos(bp[2]) * 0.08;
-    me.rot = bp[2];
+    me.sitting = { type: "bench", y: bp.rootY, where: bp.where };
+    me.x = nb.seatX + Math.sin(bp.rot) * 0.08;
+    me.z = nb.seatZ + Math.cos(bp.rot) * 0.08;
+    me.rot = bp.rot; // menghadap arah bangku
     me.groundY = 0;
     me.vx = 0; me.vz = 0; me.vy = 0; me.y = 0;
     sndSit();
@@ -8980,12 +9144,17 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         ? npc.sitting.y : (npc.groundY || 0);
       projV.set(npc.x, labelBaseY + 3.15 * (npc.cfg.scale || 1) + npc.y, npc.z).project(cityCamera);
       var x = (projV.x * 0.5 + 0.5) * w, y = (-projV.y * 0.5 + 0.5) * h;
-      var hide = npc.cfg.noLabel || projV.z > 1 || x < 40 || x > w - 40 || y < 64 || y > h - 30 || cityCam.dist > 330;
+      // label hanya untuk NPC di kawasan fokus: NPC kawasan jauh
+      // (mis. Bagas/Sinta di stadion saat player di bundaran)
+      // tidak pernah menampilkan label/balon melayang di horizon
+      var focusDist = Math.hypot(npc.x - focusX, npc.z - focusZ);
+      var isPlayer = mode === "main" && npc === selectedNpc;
+      var hide = npc.cfg.noLabel || projV.z > 1 || x < 40 || x > w - 40 || y < 64 || y > h - 30 ||
+        cityCam.dist > 330 || (!isPlayer && focusDist > 95);
       var item = { npc: npc, lx: x, ly: y, hideLabel: hide,
-        prio: (mode === "main" && npc === selectedNpc) ? -1 :
-          Math.hypot(npc.x - focusX, npc.z - focusZ),
+        prio: isPlayer ? -1 : focusDist,
         showBub: false, bx: x, by: y };
-      if (npc.bubbleEl && npc.bubbleT > 0 && npc.bubbleText &&
+      if (npc.bubbleEl && npc.bubbleT > 0 && npc.bubbleText && focusDist <= 95 &&
           projV.z <= 1 && cityCam.dist <= 330 && x > 20 && x < w - 20 && y < h - 20) {
         projV.set(npc.x, labelBaseY + 4.35 * (npc.cfg.scale || 1) + npc.y, npc.z).project(cityCamera);
         item.bx = (projV.x * 0.5 + 0.5) * w;
@@ -9186,8 +9355,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (Math.abs(roofTarget - tribRoofOpacity) < 0.01) tribRoofOpacity = roofTarget;
       tribRoofParts.forEach(function (part) {
         part.material.opacity = tribRoofOpacity;
-        part.visible = tribRoofOpacity > 0.03;
-        part.castShadow = tribRoofOpacity > 0.6;
+        // hormati culling kawasan: atap tribun tidak bocor ke kawasan jauh
+        part.visible = tribRoofOpacity > 0.03 && part.userData.zoneVisible !== false;
+        part.castShadow = tribRoofOpacity > 0.6 && part.visible;
       });
     }
     // bendera berkibar
@@ -9373,14 +9543,15 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (fill) { ctx.fillStyle = fill; ctx.fill(); }
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW || 2; ctx.stroke(); }
     }
-    function road(pts) {
-      ctx.lineCap = "round"; ctx.lineJoin = "round";
-      poly(pts, null, "#d8d2c2", Math.max(3, 16 * pr.scale), false);
-      poly(pts, null, "#4b5158", Math.max(2, 10.5 * pr.scale), false);
+    function road(pts, style, widthM) {
+      ctx.lineCap = "butt"; ctx.lineJoin = "round";
+      poly(pts, null, style, Math.max(2, widthM * pr.scale), false);
     }
-    // jalan mengikuti sambungan asli: ring alun-alun, Lap. Pancasila ->
-    // Tentara Pelajar -> Osamaliki -> Jl. Stadion -> Adi Sucipto
-    ROAD_SEGMENTS_RAW.forEach(function (line) { road(line); });
+    // jalan mengikuti sambungan asli, dua lapis seperti dunia:
+    // trotoar semua ruas dulu (17,8 m), baru aspal semua ruas
+    // (11 m) — trotoar ruas berikutnya tidak menimpa aspal simpang
+    ROAD_SEGMENTS_RAW.forEach(function (line) { road(line, "#d8d2c2", 17.8); });
+    ROAD_SEGMENTS_RAW.forEach(function (line) { road(line, "#4b5158", 11); });
     // lapangan alun-alun + monumen
     poly(FIELD, "#63ac47", "#f5eeda", Math.max(1.5, 2.4 * pr.scale), true);
     ctx.beginPath();
@@ -9552,6 +9723,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     if (cityCamGoal.dist > 52) cityCamGoal.dist = 44;
     cityCam.tx = me.x; cityCam.tz = me.z; cityCam.ty = cityCamGoal.ty;
     document.getElementById("teleport-backdrop").classList.add("hidden");
+    updateZoneDetail(me.x, me.z, cityCamGoal.dist); // fokus kawasan tujuan seketika
     sndTeleport();
     showCityToast("Teleport ke " + tp.label + ".");
     drawMinimap();
@@ -9814,6 +9986,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       cityCam.dist = cityCamGoal.dist * 1.25;
       cityCam.tx = cityCamGoal.tx; cityCam.ty = cityCamGoal.ty; cityCam.tz = cityCamGoal.tz;
     }
+    // kawasan jauh langsung disembunyikan sejak frame pertama
+    updateZoneDetail(mode === "main" && selectedNpc ? selectedNpc.x : cityCamGoal.tx,
+      mode === "main" && selectedNpc ? selectedNpc.z : cityCamGoal.tz, cityCamGoal.dist);
     refreshChips();
     sndSelect();
     saveLastState("city");
@@ -10395,8 +10570,22 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
             diveT: +(n.ai.diveT || 0).toFixed(2) };
         }),
         solids: solids.length,
+        benches: BENCHES.map(function (b) {
+          return { x: b.x, z: b.z, rot: +b.rot.toFixed(3), where: b.where };
+        }),
+        nearestBench: selectedNpc ? (function () {
+          var nb = nearestBench(selectedNpc);
+          return { dist: +nb.dist.toFixed(2), where: nb.bench ? nb.bench.where : null };
+        })() : null,
         zones: { alunDetailShown: zoneShown.alun, stadionDetailShown: zoneShown.stadion,
-          alunDetailCount: zoneDetail.alun.length, stadionDetailCount: zoneDetail.stadion.length },
+          tuguDetailShown: zoneShown.tugu,
+          alunDetailCount: zoneDetail.alun.length, stadionDetailCount: zoneDetail.stadion.length,
+          tuguDetailCount: zoneDetail.tugu.length,
+          alunVisible: zoneDetail.alun.filter(function (o) { return o.visible; }).length,
+          stadionVisible: zoneDetail.stadion.filter(function (o) { return o.visible; }).length,
+          tuguVisible: zoneDetail.tugu.filter(function (o) { return o.visible; }).length,
+          npcVisible: npcs.filter(function (n) { return n.root.visible; }).length,
+          npcTotal: npcs.length },
         teleportPoints: TELEPORT_POINTS.map(function (tp) { return tp.id; }),
         desktopHelpHidden: desktopHelpHidden,
         actionKeys: ACTION_KEYS,

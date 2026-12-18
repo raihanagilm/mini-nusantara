@@ -297,7 +297,14 @@
   .npc-chip span { display: block; font-size: 10.5px; font-weight: 800; color: #41626f; margin-top: 1px; }
   .npc-chip.on { background: #ffc93c; }
   .npc-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 #173f4f; }
-  .city-views { display: flex; gap: 7px; margin-top: 9px; flex-wrap: wrap; }
+  .city-cam-hint { margin: 0 0 9px; font-size: 11.5px; font-weight: 800; line-height: 1.45;
+    color: #41626f; text-align: center; }
+  .city-cam-hint .hint-touch { display: none; }
+  @media (hover: none), (pointer: coarse) {
+    .city-cam-hint .hint-touch { display: inline; }
+    .city-cam-hint .hint-desk { display: none; }
+  }
+  .city-views { display: flex; gap: 7px; flex-wrap: wrap; }
   .city-views button { flex: 1 1 40%; min-width: 92px; cursor: pointer; font-family: "Baloo 2", sans-serif;
     font-size: 13.5px; font-weight: 800; color: #fff; background: #2e8fb8; border: 3px solid #175a78;
     box-shadow: 0 3px 0 #175a78; padding: 8px 6px; min-height: 42px; }
@@ -757,11 +764,11 @@
     <h3>Kontrol Desktop</h3>
     <button id="btn-help-close" type="button" aria-label="Sembunyikan petunjuk (Esc)">&times;</button>
     <ul>
-      <li><kbd>WASD</kbd>/<kbd>&larr;&uarr;&darr;&rarr;</kbd> bergerak / gas &amp; mundur (Tonton: geser kamera)</li>
+      <li><kbd>WASD</kbd>/<kbd>&larr;&uarr;&darr;&rarr;</kbd> bergerak / gas &amp; mundur (Tonton: geser kamera bebas)</li>
       <li><kbd>Tab</kbd> mode lari sekali tekan &middot; <kbd>Spasi</kbd> lompat</li>
-      <li>Seret mouse / <kbd>Q</kbd>: putar kamera &middot; <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
-      <li>Roda mouse: zoom kamera</li>
-      <li>Klik kanan / <kbd>Shift</kbd>+seret: geser kamera</li>
+      <li>Seret kiri: putar kamera &middot; <kbd>Q</kbd> putar &middot; <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
+      <li>Roda mouse: zoom kamera (Tonton: ke arah kursor)</li>
+      <li>Klik kanan / klik tengah / <kbd>Shift</kbd>+seret: geser kamera ke segala arah</li>
       <li><kbd>E</kbd> Menyapa &middot; <kbd>R</kbd> Cetak Gol &middot; <kbd>T</kbd> Main Bola</li>
       <li><kbd>Y</kbd> Gamelan &middot; <kbd>U</kbd> Duduk &middot; <kbd>I</kbd> Lari Lintasan &middot; <kbd>O</kbd> Ikut Menonton</li>
       <li><kbd>F</kbd> naik/turun motor sendiri &middot; <kbd>G</kbd> pesan/turun gojek</li>
@@ -772,6 +779,7 @@
   <div id="city-toast" role="status"></div>
   <div class="city-bottom" id="city-bottom">
     <div class="city-panel">
+      <p class="city-cam-hint"><span class="hint-desk">Seret kiri: putar &middot; Klik kanan / <b>Shift</b>+seret / <b>WASD</b>: geser bebas &middot; Roda mouse: zoom &middot; Ketuk NPC: ikuti</span><span class="hint-touch">Satu jari: putar &middot; Dua jari: geser &amp; cubit zoom &middot; Ketuk NPC: ikuti</span></p>
       <div class="city-views">
         <button id="btn-view-all" type="button">Alun-alun</button>
         <button id="btn-view-top" type="button">Dari Atas</button>
@@ -2417,7 +2425,50 @@
     camGoal.tz = clamp(camGoal.tz - rz * dxPx * scale + fz * dyPx * scale, -175, 185);
   }
 
+  /* Kamera kota bebas (terutama Tonton): titik pandang tidak pernah
+     dikunci di satu tempat. Semua cara geser (klik kanan/klik tengah/
+     Shift+seret, dua jari, WASD) lewat jalur yang sama, batasnya
+     longgar mengelilingi seluruh kawasan, dan menggeser selalu
+     melepas ikutan NPC. Tombol Dari Atas/Alun-alun/Stadion hanya
+     memindahkan titik awal; sesudahnya kamera tetap bebas. */
+  var CAM_BOUNDS = { minX: -400, maxX: 240, minZ: -400, maxZ: 240 };
+  var camManualUntil = 0; // input manual aktif: kamera menempel ke input
+  function markCamManual() {
+    lastCamDragAt = performance.now();
+    camManualUntil = lastCamDragAt + 220;
+  }
+  function clampCamTarget() {
+    cityCamGoal.tx = clamp(cityCamGoal.tx, CAM_BOUNDS.minX, CAM_BOUNDS.maxX);
+    cityCamGoal.tz = clamp(cityCamGoal.tz, CAM_BOUNDS.minZ, CAM_BOUNDS.maxZ);
+  }
+  function releaseFollow() {
+    if (mode === "tonton" && cityFollow) {
+      cityFollow = null;
+      refreshChips();
+      showCityToast("Kamera bebas — geser sesukamu, ketuk NPC untuk mengikuti lagi.");
+    }
+  }
+  function panCityBy(dxPx, dyPx) {
+    // gaya "pegang dunia": seret kanan dunia ikut kanan, seret bawah
+    // dunia ikut bawah; skala mengikuti jarak zoom supaya terasa 1:1
+    var scale = clamp(cityCamGoal.dist, 30, 640) * 1.05 /
+      Math.max(window.innerHeight, 1);
+    var fx = -Math.sin(cityCamGoal.az), fz = -Math.cos(cityCamGoal.az);
+    var rx = -fz, rz = fx;
+    if (mode === "tonton") {
+      releaseFollow();
+      cityCamGoal.tx += -rx * dxPx * scale + fx * dyPx * scale;
+      cityCamGoal.tz += -rz * dxPx * scale + fz * dyPx * scale;
+      clampCamTarget();
+    } else {
+      cityPan.x = clamp(cityPan.x - rx * dxPx * scale + fx * dyPx * scale, -90, 90);
+      cityPan.z = clamp(cityPan.z - rz * dxPx * scale + fz * dyPx * scale, -90, 90);
+    }
+    markCamManual();
+  }
+
   var pointers = {}, pinchDist = 0, pinchMid = null, downAt = null, dragged = 0;
+  var multiTouch = false;
   var lastTapAt = 0, lastTapX = 0, lastTapY = 0;
   function resetCamera() {
     if (screen !== "city") return;
@@ -2430,15 +2481,29 @@
       cityCamGoal.tx = selectedNpc.x; cityCamGoal.tz = selectedNpc.z;
       cityCamGoal.ty = 2 + (selectedNpc.groundY || 0);
     } else {
-      cityCamGoal.az = -0.62; cityCamGoal.polar = 0.94; cityCamGoal.dist = 86;
+      // Tonton: ketuk dua kali melepas ikutan NPC di titik ini juga,
+      // kamera langsung bebas digeser dari sini
+      cityFollow = null;
+      refreshChips();
+      cityCamGoal.az = cityCam.az + wrapAngle(-0.62 - cityCam.az);
+      cityCamGoal.polar = 0.94; cityCamGoal.dist = 86; cityCamGoal.ty = 3;
+      clampCamTarget();
     }
     cityPan.x = 0; cityPan.z = 0;
-    showCityToast("Kamera direset mengikuti player.");
+    showCityToast(mode === "main"
+      ? "Kamera direset mengikuti player."
+      : "Kamera bebas di titik ini — seret putar, klik kanan/WASD geser.");
   }
   var el = renderer.domElement;
   el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   el.addEventListener("pointerdown", function (e) {
-    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    // tombol yang memulai seretan diingat: klik kanan/tengah = geser,
+    // klik kiri/sentuhan = putar (Shift+seret juga geser)
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY,
+      pan: e.button === 1 || e.button === 2 };
+    if (Object.keys(pointers).length === 2) {
+      multiTouch = true; pinchDist = 0; pinchMid = null;
+    }
     downAt = { x: e.clientX, y: e.clientY }; dragged = 0;
     try { el.setPointerCapture(e.pointerId); } catch (err) {}
   });
@@ -2447,62 +2512,43 @@
     if (!p) return;
     var ids = Object.keys(pointers);
     if (ids.length === 2) {
-      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      p.x = e.clientX; p.y = e.clientY;
       var a = pointers[ids[0]], b = pointers[ids[1]];
       var d = Math.hypot(a.x - b.x, a.y - b.y);
       var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      if (pinchDist > 0 && (screen === "map" || screen === "city")) {
-        // cubit jari mendekat = zoom in (kamera mendekat),
-        // cubit jari menjauh = zoom out (kamera menjauh)
+      if (pinchDist > 0 && d > 0 && (screen === "map" || screen === "city")) {
+        // jari melebar = zoom in (kamera mendekat), jari merapat =
+        // zoom out; titik tengah dua jari menggeser pandangan (Tonton)
         if (screen === "map") {
-          camGoal.dist = clamp(camGoal.dist * d / pinchDist, 34, 2400);
+          camGoal.dist = clamp(camGoal.dist * pinchDist / d, 34, 2400);
         } else {
-          cityCamGoal.dist = clamp(cityCamGoal.dist * d / pinchDist, 16, 560);
-          if (mode === "tonton" && pinchMid) { // dua jari menggeser pandangan
-            var mdx = mid.x - pinchMid.x, mdy = mid.y - pinchMid.y;
-            var mscale = cityCam.dist * 1.05 / Math.max(window.innerHeight, 1);
-            var mfx = -Math.sin(cityCamGoal.az), mfz = -Math.cos(cityCamGoal.az);
-            var mrx = -mfz, mrz = mfx;
-            cityFollow = null;
-            cityCamGoal.tx = clamp(cityCamGoal.tx - mrx * mdx * mscale + mfx * mdy * mscale, -300, 140);
-            cityCamGoal.tz = clamp(cityCamGoal.tz - mrz * mdx * mscale + mfz * mdy * mscale, -330, 135);
-            cityCamGoal.ty = 3;
-          }
+          if (mode === "tonton" && pinchMid)
+            panCityBy(mid.x - pinchMid.x, mid.y - pinchMid.y);
+          cityCamGoal.dist = clamp(cityCamGoal.dist * pinchDist / d, 14, 640);
+          markCamManual();
         }
       }
       pinchDist = d; pinchMid = mid; dragged = 99;
       return;
     }
     var dx = e.clientX - p.x, dy = e.clientY - p.y;
-    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    p.x = e.clientX; p.y = e.clientY;
     dragged += Math.abs(dx) + Math.abs(dy);
     if (screen === "city") {
       if (dragged <= 4) return;
-      if (e.shiftKey || e.buttons === 2) {
-        // klik kanan / Shift+seret: geser kamera (di Main sebagai
-        // offset dari player, di Tonton menggeser titik pandang)
-        var pscale = cityCam.dist * 1.05 / Math.max(window.innerHeight, 1);
-        var pfx = -Math.sin(cityCamGoal.az), pfz = -Math.cos(cityCamGoal.az);
-        var prx = -pfz, prz = pfx;
-        if (mode === "tonton") {
-          cityFollow = null;
-          cityCamGoal.tx = clamp(cityCamGoal.tx - prx * dx * pscale + pfx * dy * pscale, -300, 140);
-          cityCamGoal.tz = clamp(cityCamGoal.tz - prz * dx * pscale + pfz * dy * pscale, -330, 135);
-          cityCamGoal.ty = 3;
-        } else {
-          cityPan.x = clamp(cityPan.x - prx * dx * pscale + pfx * dy * pscale, -70, 70);
-          cityPan.z = clamp(cityPan.z - prz * dx * pscale + pfz * dy * pscale, -70, 70);
-        }
-        lastCamDragAt = performance.now();
+      if (p.pan || e.shiftKey || (e.buttons & 6)) {
+        // klik kanan/tengah / Shift+seret: geser bebas ke segala arah
+        panCityBy(dx, dy);
       } else {
-        cityCamGoal.az -= dx * 0.0052;
-        cityCamGoal.polar = clamp(cityCamGoal.polar - dy * 0.0042, 0.12, 1.42);
-        lastCamDragAt = performance.now();
+        // seret kiri / satu jari: putar mengelilingi titik pandang
+        cityCamGoal.az -= dx * 0.0042;
+        cityCamGoal.polar = clamp(cityCamGoal.polar - dy * 0.0034, 0.08, 1.45);
+        markCamManual();
       }
       return;
     }
     if (screen !== "map" || dragged <= 4) return;
-    if (e.shiftKey || e.buttons === 2) {           // putar: Shift+seret / klik kanan
+    if (p.pan || e.shiftKey || (e.buttons & 6)) {  // putar peta
       camGoal.az = clamp(camGoal.az - dx * 0.005, -1.1, 1.1);
       camGoal.polar = clamp(camGoal.polar - dy * 0.004, 0.3, 1.15);
     } else {                                       // geser peta
@@ -2510,9 +2556,22 @@
     }
   });
   function endPointer(e) {
-    var wasTap = downAt && dragged <= 7 && Object.keys(pointers).length === 1;
+    // ketukan hanya klik kiri/sentuhan: klik kanan/tengah/Shift yang
+    // lepas tanpa seret bukan ketukan (tidak memilih NPC/reset kamera)
+    var upPointer = pointers[e.pointerId];
+    var wasTap = downAt && dragged <= 7 && !multiTouch &&
+      !(upPointer && upPointer.pan) && !e.shiftKey &&
+      Object.keys(pointers).length === 1;
     delete pointers[e.pointerId];
-    if (Object.keys(pointers).length < 2) { pinchDist = 0; pinchMid = null; }
+    var left = Object.keys(pointers);
+    if (left.length < 2) { pinchDist = 0; pinchMid = null; }
+    if (left.length === 1) {
+      // satu jari terangkat sesudah cubit: jari sisa mulai dari nol,
+      // tidak menyentak memutar dan tidak terhitung ketukan
+      dragged = 0;
+      downAt = { x: pointers[left[0]].x, y: pointers[left[0]].y };
+    }
+    if (left.length === 0) { multiTouch = false; downAt = null; }
     if (wasTap && screen === "map") tapPin(e.clientX, e.clientY);
     if (wasTap && screen === "city") {
       var nowTap = performance.now();
@@ -2525,16 +2584,39 @@
         tapNpc(e.clientX, e.clientY);
       }
     }
-    downAt = null;
   }
   el.addEventListener("pointerup", endPointer);
   el.addEventListener("pointercancel", endPointer);
   el.addEventListener("wheel", function (e) {
     if (screen === "city") {
       e.preventDefault();
-      var dz = clamp(e.deltaY, -160, 160);
-      cityCamGoal.dist = clamp(cityCamGoal.dist * Math.exp(dz * 0.0016), 16, 560);
-      lastCamDragAt = performance.now();
+      var dz = e.deltaY * (e.deltaMode === 1 ? 33 :
+        e.deltaMode === 2 ? window.innerHeight : 1);
+      if (e.ctrlKey) dz *= 6; // cubit trackpad
+      dz = clamp(dz, -240, 240);
+      var oldDist = cityCamGoal.dist;
+      var newDist = clamp(oldDist * Math.exp(dz * 0.0016), 14, 640);
+      cityCamGoal.dist = newDist;
+      if (mode === "tonton" && !cityFollow && cityCamera && newDist !== oldDist) {
+        // zoom ke arah kursor: titik tanah di bawah kursor tetap di
+        // bawah kursor, jadi zoom sekaligus mengarahkan pandangan
+        var ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1,
+          -(e.clientY / window.innerHeight) * 2 + 1);
+        raycaster.setFromCamera(ndc, cityCamera);
+        var ray = raycaster.ray;
+        if (ray.direction.y < -0.02) {
+          var tHit = (cityCamGoal.ty - ray.origin.y) / ray.direction.y;
+          if (tHit > 0) {
+            var fZoom = 1 - newDist / oldDist;
+            cityCamGoal.tx += (ray.origin.x + ray.direction.x * tHit -
+              cityCamGoal.tx) * fZoom;
+            cityCamGoal.tz += (ray.origin.z + ray.direction.z * tHit -
+              cityCamGoal.tz) * fZoom;
+            clampCamTarget();
+          }
+        }
+      }
+      markCamManual();
       return;
     }
     if (screen !== "map") return;
@@ -2784,9 +2866,15 @@
         if (e.key.toLowerCase() === "g" && !e.repeat) doGojekShortcut();
         if (e.key.toLowerCase() === "m" && !e.repeat) openTeleportMap();
       }
-      if (e.key.toLowerCase() === "q") { cityCamGoal.az += 0.3; lastCamDragAt = performance.now(); }
-      if (e.key === "+" || e.key === "=") cityCamGoal.dist = clamp(cityCamGoal.dist * 0.82, 26, 640);
-      if (e.key === "-") cityCamGoal.dist = clamp(cityCamGoal.dist * 1.22, 26, 640);
+      // Q memutar kamera; E tetap khusus Menyapa (shortcut aksi tidak
+      // pernah berubah antar-mode)
+      if (e.key.toLowerCase() === "q") { cityCamGoal.az += 0.3; markCamManual(); }
+      if (e.key === "+" || e.key === "=") {
+        cityCamGoal.dist = clamp(cityCamGoal.dist * 0.82, 14, 640); markCamManual();
+      }
+      if (e.key === "-") {
+        cityCamGoal.dist = clamp(cityCamGoal.dist * 1.22, 14, 640); markCamManual();
+      }
       if (mode === "tonton") {
         var num = parseInt(e.key, 10);
         if (num >= 1 && num <= playableNpcs().length) selectNpc(playableNpcs()[num - 1], true);
@@ -7878,20 +7966,23 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     cityCamera.lookAt(cityCam.tx, cityCam.ty, cityCam.tz);
   }
   function cityOverview(topDown) {
+    // hanya memindahkan titik awal pandangan; sesudah sampai, kamera
+    // tetap bebas digeser/diputar/zoom dari sana
     cityFollow = null;
     cityCamGoal.ty = 2;
     if (topDown) {
       // dari atas: alun-alun di tenggara, stadion di barat laut, satu bingkai
       cityCamGoal.tx = -78; cityCamGoal.tz = -112;
-      cityCamGoal.az = 0;
+      cityCamGoal.az = cityCam.az + wrapAngle(0 - cityCam.az);
       cityCamGoal.polar = 0.16;
       cityCamGoal.dist = isPortrait() ? 545 : 500;
     } else {
       cityCamGoal.tx = -72; cityCamGoal.tz = -82;
-      cityCamGoal.az = -0.62;
+      cityCamGoal.az = cityCam.az + wrapAngle(-0.62 - cityCam.az);
       cityCamGoal.polar = 0.92;
       cityCamGoal.dist = isPortrait() ? 445 : 375;
     }
+    clampCamTarget();
   }
   function updateCity(dt, t, render) {
     var inCity = screen === "city";
@@ -8031,11 +8122,13 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       ballMesh.rotation.x += dt * (dimas.speed > 0.5 ? 5 : 0.6);
     }
     if (inCity && cityFollow) {
+      // mengikuti NPC hanya mengikat titik pandang ke NPC itu; jarak
+      // zoom dan sudut tetap bebas (tidak dipaksa balik), dan geser
+      // apa pun (klik kanan/WASD/dua jari) langsung melepas ikutan
       cityCamGoal.tx = cityFollow.x + cityPan.x;
       cityCamGoal.tz = cityFollow.z + cityPan.z;
       cityCamGoal.ty = 2.0 + (cityFollow.sitting && cityFollow.sitting.type === "tribune"
         ? cityFollow.sitting.y : (cityFollow.groundY || 0));
-      if (cityCamGoal.dist > 64) cityCamGoal.dist = 46;
     }
     /* Saat naik motor/gojek kamera perlahan menyelaraskan diri ke
        belakang arah motor supaya belokan terasa wajar, bukan menyamping
@@ -8056,26 +8149,28 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       var panIy = (keysDown["s"] || keysDown["arrowdown"] ? 1 : 0) -
                   (keysDown["w"] || keysDown["arrowup"] ? 1 : 0);
       if (panIx || panIy) {
-        cityFollow = null;
+        releaseFollow();
         var panMag = Math.hypot(panIx, panIy);
-        var panSpeed = clamp(cityCamGoal.dist * 0.55, 14, 130) * dt / panMag;
+        var panSpeed = clamp(cityCamGoal.dist * 0.7, 18, 175) * dt / panMag;
         var pfx2 = -Math.sin(cityCamGoal.az), pfz2 = -Math.cos(cityCamGoal.az);
         var prx2 = -pfz2, prz2 = pfx2;
-        cityCamGoal.tx = clamp(cityCamGoal.tx +
-          (prx2 * panIx - pfx2 * panIy) * panSpeed, -320, 160);
-        cityCamGoal.tz = clamp(cityCamGoal.tz +
-          (prz2 * panIx - pfz2 * panIy) * panSpeed, -345, 150);
-        cityCamGoal.ty = 3;
-        lastCamDragAt = performance.now();
+        cityCamGoal.tx += (prx2 * panIx - pfx2 * panIy) * panSpeed;
+        cityCamGoal.tz += (prz2 * panIx - pfz2 * panIy) * panSpeed;
+        clampCamTarget();
+        markCamManual();
       }
     }
-    var camRate = mode === "tonton" ? 2.7 : 4.6; // Tonton meluncur halus
+    // Selagi pengguna menggeser/memutar/zoom sendiri, kamera menempel
+    // ke input (hampir 1:1, tidak tertinggal terasa terkunci); luncuran
+    // halus hanya untuk perpindahan tombol dan ikutan NPC/player.
+    var camManual = performance.now() < camManualUntil;
+    var camRate = camManual ? 16 : (mode === "tonton" ? 3.2 : 4.6);
     var k = reduced ? 1 : 1 - Math.exp(-dt * camRate);
     // mengikuti karakter tanpa patah; saat motor cepat kamera lebih
     // rapat mengikuti dan sedikit melebar supaya jalan di depan terlihat
-    var followRate = mode === "tonton"
-      ? (cityFollow ? 5.0 : 2.4)
-      : 6.5 + (rideBike ? Math.abs(rideBike.speed) * 0.18 : 0);
+    var followRate = camManual ? 16 : (mode === "tonton"
+      ? (cityFollow ? 5.0 : 3.2)
+      : 6.5 + (rideBike ? Math.abs(rideBike.speed) * 0.18 : 0));
     var kT = reduced ? 1 : 1 - Math.exp(-dt * followRate);
     if (rideBike && Math.abs(rideBike.speed) > 12 &&
         performance.now() - lastCamDragAt > 3000) {
@@ -8413,9 +8508,11 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     if (mode !== "tonton") return;
     if (follow) {
       cityFollow = npc;
-      cityCamGoal.dist = Math.min(cityCamGoal.dist, 27);
+      cityCamGoal.dist = Math.min(cityCamGoal.dist, 34);
       if (cityCamGoal.polar < 0.55) cityCamGoal.polar = 0.88;
       cityCamGoal.polar = Math.min(cityCamGoal.polar, 1.05);
+      showCityToast("Mengikuti " + npc.cfg.name +
+        " — geser (klik kanan/WASD/dua jari) untuk lepas dan bebas.");
     }
     refreshChips();
   }
@@ -8630,7 +8727,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     cityFollow = null;
     // kamera di timur monumen: wajah patung yang menghadap Jl. Adisucipto
     cityCamGoal.tx = MON.x + 2; cityCamGoal.ty = 16; cityCamGoal.tz = MON.z;
-    cityCamGoal.az = 1.42; cityCamGoal.polar = 1.08; cityCamGoal.dist = 56;
+    cityCamGoal.az = cityCam.az + wrapAngle(1.42 - cityCam.az);
+    cityCamGoal.polar = 1.08; cityCamGoal.dist = 56;
     refreshChips();
   });
   document.getElementById("btn-view-stadium").addEventListener("click", function () {
@@ -8638,7 +8736,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     cityFollow = null;
     // kamera di timur stadion: lintasan merah, lapangan, tribun barat beratap
     cityCamGoal.tx = ST.x - 6; cityCamGoal.ty = 4; cityCamGoal.tz = ST.z;
-    cityCamGoal.az = 1.28; cityCamGoal.polar = 0.96;
+    cityCamGoal.az = cityCam.az + wrapAngle(1.28 - cityCam.az);
+    cityCamGoal.polar = 0.96;
     cityCamGoal.dist = isPortrait() ? 158 : 138;
     refreshChips();
   });
@@ -8898,11 +8997,12 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       }
       if (st.cam && isFinite(st.cam.az)) {
         cityCamGoal.az = st.cam.az;
-        cityCamGoal.polar = clamp(st.cam.polar, 0.12, 1.35);
-        cityCamGoal.dist = clamp(st.cam.dist, 26, 640);
+        cityCamGoal.polar = clamp(st.cam.polar, 0.08, 1.45);
+        cityCamGoal.dist = clamp(st.cam.dist, 14, 640);
         if (mode === "tonton") {
           cityCamGoal.tx = st.cam.tx; cityCamGoal.ty = st.cam.ty;
           cityCamGoal.tz = st.cam.tz;
+          clampCamTarget();
         }
         cityCam.az = cityCamGoal.az; cityCam.polar = cityCamGoal.polar;
         cityCam.dist = cityCamGoal.dist;
@@ -8911,7 +9011,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       }
       showCityToast(mode === "main"
         ? "Lanjut dari posisi terakhirmu, " + selectedNpc.cfg.name + "."
-        : "Lanjut menonton dari pandangan terakhir.");
+        : cityFollow
+          ? "Lanjut mengikuti " + cityFollow.cfg.name +
+            " — geser (klik kanan/WASD/dua jari) untuk lepas dan bebas."
+          : "Lanjut menonton dari pandangan terakhir — kamera bebas digeser.");
       saveLastState("city");
       return true;
     }
@@ -9167,7 +9270,11 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         stadium: { x: ST.x, z: ST.z, distFromAlun: Math.round(Math.hypot(ST.x, ST.z)) },
         camera: { tx: +cityCamGoal.tx.toFixed(1), tz: +cityCamGoal.tz.toFixed(1),
           dist: +cityCamGoal.dist.toFixed(1), polar: +cityCamGoal.polar.toFixed(2),
-          az: +cityCam.az.toFixed(3), goalAz: +cityCamGoal.az.toFixed(3) },
+          az: +cityCam.az.toFixed(3), goalAz: +cityCamGoal.az.toFixed(3),
+          actualTx: +cityCam.tx.toFixed(1), actualTz: +cityCam.tz.toFixed(1),
+          actualDist: +cityCam.dist.toFixed(1),
+          actualPolar: +cityCam.polar.toFixed(2),
+          follow: cityFollow ? cityFollow.cfg.name : null },
         player: selectedNpc ? {
           x: +selectedNpc.x.toFixed(2), z: +selectedNpc.z.toFixed(2),
           y: +selectedNpc.y.toFixed(2), vy: +selectedNpc.vy.toFixed(2),

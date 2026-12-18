@@ -2974,7 +2974,7 @@
   var zoneShown = { alun: true, stadion: true, tugu: true };
   var npcs = [], selectedNpc = null;
   var flagSegs = [], steamPuffs = [], musicNotes = [], ballMesh = null, stadiumBall = null;
-  var fountainJets = [], tuguClockFaces = [], tuguClockMinute = -1;
+  var fountainJets = [], tuguClockFaces = [], tuguClockMinute = -1, tuguGroup = null;
   var MON = { x: 42, z: 13 };    // Monumen Pahlawan: timur, agak selatan
   var FLAG = { x: -26, z: -41 }; // tiang bendera: tepi utara lapangan,
                                  // pelataran setengah lingkaran di tepi
@@ -5515,6 +5515,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
        selatan ke Jl. Sudirman. Tanpa papan iklan apa pun. */
     var tg = new THREE.Group();
     tg.position.set(TUGU.x, 0, TUGU.z);
+    // landmark: seluruh tugu (pagar, alas, pilar, kubus jam, Garuda)
+    // tidak pernah disembunyikan LOD kawasan, dari mana pun dilihat
+    tg.userData.keepVisible = true;
+    tuguGroup = tg;
     g.add(tg);
     function tgCyl(rTop, rBot, h, color, y, segN, opts) {
       var m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, segN || 40),
@@ -6246,6 +6250,12 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
      jauh sebagai siluet. Posisi & bentuk bangunan tidak diubah. */
   function buildZoneDetail(g) {
     zoneDetail = { alun: [], stadion: [], tugu: [] };
+    // WAJIB sebelum klasifikasi: grup bergeser (tugu di 235,-215,
+    // lampu, bangku) matrixWorld-nya masih identitas sebelum render
+    // pertama, jadi tanpa ini detailnya tercatat di titik asal (0,0)
+    // sebagai zona alun dan ikut hilang saat player di bundaran —
+    // itulah sebabnya tugu pernah lenyap tinggal kolamnya saja.
+    g.updateMatrixWorld(true);
     var actorRoots = npcs.map(function (n) { return n.root; });
     Object.keys(playerModels).forEach(function (k) { actorRoots.push(playerModels[k].root); });
     var box = new THREE.Box3(), size = new THREE.Vector3(), center = new THREE.Vector3();
@@ -9768,7 +9778,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         stadium: { x: ST.x, z: ST.z, distFromAlun: Math.round(Math.hypot(ST.x, ST.z)) },
         tugu: { x: TUGU.x, z: TUGU.z, distFromAlun: Math.round(Math.hypot(TUGU.x, TUGU.z)),
           clockFaces: tuguClockFaces.length, fountainJets: fountainJets.length,
-          tuguDetailShown: zoneShown.tugu, tuguDetailCount: zoneDetail.tugu.length },
+          tuguDetailShown: zoneShown.tugu, tuguDetailCount: zoneDetail.tugu.length,
+          meshCount: tuguGroup ? tuguGroup.children.length : 0,
+          visibleMeshes: tuguGroup ? tuguGroup.children.filter(function (m) {
+            return m.visible; }).length : 0 },
         camera: { tx: +cityCamGoal.tx.toFixed(1), tz: +cityCamGoal.tz.toFixed(1),
           dist: +cityCamGoal.dist.toFixed(1), polar: +cityCamGoal.polar.toFixed(2),
           az: +cityCam.az.toFixed(3), goalAz: +cityCamGoal.az.toFixed(3),

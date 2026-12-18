@@ -22,7 +22,9 @@
   }
   #scene { position: fixed; inset: 0; touch-action: none; cursor: grab; }
   #scene:active { cursor: grabbing; }
-  #scene canvas { display: block; }
+  /* touch-action di kanvasnya sendiri: cubit dua jari selalu milik
+     kamera, tidak direbut zoom bawaan browser/webview */
+  #scene canvas { display: block; touch-action: none; }
   #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 2;
     background: radial-gradient(120% 90% at 50% 42%, transparent 55%, rgba(10,55,80,.22) 100%); }
 
@@ -2040,7 +2042,8 @@
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,
     window.innerWidth < 820 ? 1.35 : 1.5)); // HP: beban render dibatasi
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // PCFSoft: tepi bayangan tidak bergerigi/berkedip saat kamera bergerak
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2092,12 +2095,14 @@
     function flat(cx, y, cz, half, hex) { // bidang atas menghadap langit
       quad([cx-half,y,cz-half],[cx-half,y,cz+half],[cx+half,y,cz+half],[cx+half,y,cz-half], hex);
     }
-    function mesh(roughness) {
+    function mesh(roughness, layerOff) {
       var geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
       geo.computeVertexNormals();
-      var m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: roughness }));
+      var m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true,
+        roughness: roughness, polygonOffset: !!layerOff,
+        polygonOffsetFactor: layerOff || 0, polygonOffsetUnits: layerOff || 0 }));
       m.receiveShadow = true;
       return m;
     }
@@ -2124,7 +2129,7 @@
         shallowQ.flat(wx(x), 0.22, wz(z), 0.5, hash(x, z) < 0.5 ? 0x35b3c6 : 0x2fa8bf);
       }
     }
-    world.add(shallowQ.mesh(0.45));
+    world.add(shallowQ.mesh(0.45, -2));
 
     // ubin ombak kotak (bidang datar tergabung, naik-turun pelan)
     var waveQ = quadBuilder();
@@ -2135,7 +2140,7 @@
       waveQ.flat(wx(tx) + 2.5, 0.2 + hash(tx, tz) * 0.1, wz(tz) + 2.5, 2.92,
         blues[Math.floor(hash(tz, tx) * blues.length)]);
     }
-    waveMesh = waveQ.mesh(0.5);
+    waveMesh = waveQ.mesh(0.5, -3);
     world.add(waveMesh);
 
     // garis khatulistiwa putus-putus (lintang 0)
@@ -2546,19 +2551,27 @@
       var a = pointers[ids[0]], b = pointers[ids[1]];
       var d = Math.hypot(a.x - b.x, a.y - b.y);
       var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      // Jarak jari dibatasi bawah 24 px: saat jari hampir menempel,
+      // goyangan kecil tidak membuat zoom melompat liar.
+      var dEff = Math.max(d, 24);
       if (pinchDist > 0 && d > 0 && (screen === "map" || screen === "city")) {
-        // jari melebar = zoom in (kamera mendekat), jari merapat =
-        // zoom out; titik tengah dua jari menggeser pandangan (Tonton)
+        /* Arah cubit umum, sama di peta, Main, dan Tonton:
+           jari MERENGGANG menjauh (d membesar, rasio < 1) =
+           zoom IN, jarak kamera mengecil/mendekat;
+           jari MENCUBIT mendekat (d mengecil, rasio > 1) =
+           zoom OUT, jarak kamera membesar/menjauh.
+           Titik tengah dua jari menggeser pandangan (Tonton). */
+        var pinchRatio = pinchDist / dEff;
         if (screen === "map") {
-          camGoal.dist = clamp(camGoal.dist * pinchDist / d, 34, 2400);
+          camGoal.dist = clamp(camGoal.dist * pinchRatio, 34, 2400);
         } else {
           if (mode === "tonton" && pinchMid)
             panCityBy(mid.x - pinchMid.x, mid.y - pinchMid.y);
-          cityCamGoal.dist = clamp(cityCamGoal.dist * pinchDist / d, 14, 640);
+          cityCamGoal.dist = clamp(cityCamGoal.dist * pinchRatio, 14, 640);
           markCamManual();
         }
       }
-      pinchDist = d; pinchMid = mid; dragged = 99;
+      pinchDist = dEff; pinchMid = mid; dragged = 99;
       return;
     }
     var dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -2979,6 +2992,7 @@
     outcome: null, outcomeSide: null, retrieveT: 0, holdT: 0,
     passT: 0, passDur: 1, passFromX: 0, passFromZ: 0 };
   var crowdCheerT = 0, clapTimer = 0, zoneTimer = 0;
+  var lastZoneX = 1e9, lastZoneZ = 1e9, lastZoneDist = -1;
   var goalScoreBoards = {};      // papan skor di atas mistar tiap gawang
   var goalGroups = [];           // gawang tidak pernah disembunyikan LOD kawasan
   var tribRoofParts = [], tribRoofOpacity = 1; // atap tribun memudar saat di tribun
@@ -3784,8 +3798,14 @@
     }
     var geo = new THREE.ShapeGeometry(sh);
     geo.rotateX(-Math.PI / 2);
+    /* Offset kedalaman bertingkat mengikuti tinggi lapisan: lapisan
+       lebih tinggi selalu menang dari lapisan di bawahnya walau
+       beda fisiknya hanya 2-5 cm, jadi tidak z-fighting/kedip
+       saat dilihat miring dari jauh. */
+    var layerOff = -(2 + Math.round(y * 30));
     var mat = new THREE.MeshStandardMaterial({ color: color, roughness: rough || 0.95,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      polygonOffset: true, polygonOffsetFactor: layerOff,
+      polygonOffsetUnits: layerOff });
     if (kind) mat.map = surfaceTex(kind);
     var m = new THREE.Mesh(geo, mat);
     m.position.y = y;
@@ -3804,7 +3824,8 @@
     draw(c.getContext("2d"), w, h);
     var t = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    // anisotropi tinggi: tekstur tanah/papan miring tidak berkilau kedip
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     return t;
   }
   function stoneTexture(base, dark, light) {
@@ -3973,7 +3994,7 @@
     citySun = csun;
     csun.shadow.camera.near = 20; csun.shadow.camera.far = 900;
     csun.shadow.bias = -0.0006;
-    csun.shadow.normalBias = 0.5; // anti shadow-acne berkedip di tanah datar
+    csun.shadow.normalBias = 0.4; // anti shadow-acne berkedip di tanah datar
     cityScene.add(csun);
     var cfill = new THREE.DirectionalLight(0xbfe3ff, 0.4);
     cfill.position.set(140, 90, -120);
@@ -4015,8 +4036,8 @@
     function zebra(cx, cz, eastRoad) {
       for (var zi = -2; zi <= 2; zi++) {
         var stripe = eastRoad
-          ? cbox(g, 0.95, 0.06, 5.0, 0xf2f0e6, cx + zi * 1.9, 0.14, cz)
-          : cbox(g, 5.0, 0.06, 0.95, 0xf2f0e6, cx, 0.14, cz + zi * 1.9);
+          ? cbox(g, 0.95, 0.06, 5.0, 0xf2f0e6, cx + zi * 1.9, 0.175, cz)
+          : cbox(g, 5.0, 0.06, 0.95, 0xf2f0e6, cx, 0.175, cz + zi * 1.9);
         stripe.castShadow = false;
       }
     }
@@ -4066,13 +4087,15 @@
     // pelataran bendera setengah lingkaran di tepi utara (satu-satunya
     // paving di sisi utara lapangan, selain jalur keliling)
     var plaza = new THREE.Mesh(new THREE.CircleGeometry(7.5, 30, Math.PI, Math.PI),
-      new THREE.MeshStandardMaterial({ color: 0xdcd4c0, roughness: 0.95 }));
+      new THREE.MeshStandardMaterial({ color: 0xdcd4c0, roughness: 0.95,
+        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     plaza.rotation.x = -Math.PI / 2;
     plaza.position.set(FLAG.x, 0.24, -41.6);
     plaza.receiveShadow = true;
     g.add(plaza);
     var plazaRim = new THREE.Mesh(new THREE.RingGeometry(7.05, 7.5, 30, 1, Math.PI, Math.PI),
-      new THREE.MeshStandardMaterial({ color: 0xb8ac90, roughness: 0.95 }));
+      new THREE.MeshStandardMaterial({ color: 0xb8ac90, roughness: 0.95,
+        polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
     plazaRim.rotation.x = -Math.PI / 2;
     plazaRim.position.set(FLAG.x, 0.26, -41.6);
     plazaRim.receiveShadow = true;
@@ -4136,7 +4159,7 @@
       if (r2 < 0.42) continue;
       tuftQ.flat(tx, 0.23, tz, 1.85, r2 < 0.72 ? 0x57a03e : 0x6fb84f);
     }
-    g.add(tuftQ.mesh(1));
+    g.add(tuftQ.mesh(1, -9)); // petak rumput di atas rumput dalam, anti-kedip
 
     /* Pohon detail di strip rumput tepi & lahan luar jalan; tidak ada
        yang berdiri di atas aspal/trotoar, tajuk tidak menutupi jalan.
@@ -5147,7 +5170,7 @@
        yang sama, kanvas timur 12 mm di atas barat supaya tidak
        kedip sebidang, dan tidak ada garis sambungan terlihat. */
     var ALL_ROAD_INDICES = ROAD_SEGMENTS_RAW.map(function (_, i) { return i; });
-    function paintRoadNetwork(widthM, depthM, centerX, centerZ, planeY, canvasW, canvasH) {
+    function paintRoadNetwork(widthM, depthM, centerX, centerZ, planeY, canvasW, canvasH, layerOff) {
       var indices = ALL_ROAD_INDICES;
       var S = canvasW / widthM;
       var cv = document.createElement("canvas");
@@ -5367,13 +5390,18 @@
       });
       var tex = new THREE.CanvasTexture(cv);
       if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
+      // anisotropi maksimum: marka/trotoar miring jauh tidak berkilau kedip
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       /* Material OPAK + alphaTest (bukan transparent): permukaan jalan
          masuk antrean opaque sehingga urutan gambar tidak bertukar
-         dengan permukaan transparan lain dan tidak berkedip. */
+         dengan permukaan transparan lain dan tidak berkedip. Offset
+         lapisan di atas strip rumput (0,12) dan kanvas timur di atas
+         barat di seam, jadi tidak ada z-fighting di sambungan. */
       var plane = new THREE.Mesh(new THREE.PlaneGeometry(widthM, depthM),
         new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5,
-          roughness: 0.97, polygonOffset: true, polygonOffsetFactor: -1 }));
+          roughness: 0.97, polygonOffset: true,
+          polygonOffsetFactor: layerOff || -7,
+          polygonOffsetUnits: layerOff || -7 }));
       plane.rotation.x = -Math.PI / 2;
       // di atas rumput lapangan (0,12): sudut rumput yang lancip
       // tertutup trotoar, tepi rumput mengikuti lengkung trotoar
@@ -5385,8 +5413,8 @@
     // barat: x -365..130,6 | timur: x 129,4..365 (tumpang tindih
     // seam 1,2 m di Jl. Sukowati lurus), z sama -345..185, skala
     // kanvas sama +-7,06 px/m di kedua sisi seam
-    paintRoadNetwork(495.6, 530, -117.2, -70, 0.14, 3500, 3743);
-    paintRoadNetwork(235.6, 530, 247.2, -70, 0.152, 1664, 3743);
+    paintRoadNetwork(495.6, 530, -117.2, -70, 0.14, 3500, 3743, -7);
+    paintRoadNetwork(235.6, 530, 247.2, -70, 0.16, 1664, 3743, -8);
     g.add(roadLabel("Jl. Stadion", -186, -112, 0, 26));
     g.add(roadLabel("Jl. Tentara Pelajar", -152, -79, -0.16, 30));
     g.add(roadLabel("Jl. Osamaliki", -266, -222, Math.PI / 2, 26));
@@ -5414,10 +5442,11 @@
       chk.castShadow = false;
     }
     // garis lapangan sepak bola di rumput kering; tiap garis beda
-    // tinggi 1,5 mm supaya persilangan garis tidak sebidang/kedip
+    // tinggi 7 mm (bukan 1,5 mm yang masih z-fighting dari jauh)
+    // supaya persilangan garis tidak sebidang/kedip
     var pitchLineIdx = 0;
     function pitchLine(w, d, x, z) {
-      var m = cbox(g, w, 0.045, d, 0xf7f3e8, x, 0.23 + pitchLineIdx++ * 0.0015, z);
+      var m = cbox(g, w, 0.045, d, 0xf7f3e8, x, 0.225 + pitchLineIdx++ * 0.007, z);
       m.castShadow = false;
       return m;
     }
@@ -5425,9 +5454,10 @@
     pitchLine(60, 0.35, ST.x, ST.z - 48); pitchLine(60, 0.35, ST.x, ST.z + 48);
     pitchLine(60, 0.35, ST.x, ST.z);
     var centerCircle = new THREE.Mesh(new THREE.RingGeometry(9.0, 9.35, 40),
-      new THREE.MeshBasicMaterial({ color: 0xf7f3e8 }));
+      new THREE.MeshBasicMaterial({ color: 0xf7f3e8, polygonOffset: true,
+        polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
     centerCircle.rotation.x = -Math.PI / 2;
-    centerCircle.position.set(ST.x, 0.23, ST.z);
+    centerCircle.position.set(ST.x, 0.285, ST.z); // di atas garis tengah, tidak sebidang
     g.add(centerCircle);
     [-1, 1].forEach(function (side) {
       var gz = ST.z + side * 48, pz2 = gz - side * 14;
@@ -5474,7 +5504,8 @@
         tex.repeat.set(repX, repY);
         var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
           new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.96,
-            side: THREE.DoubleSide, depthWrite: false }));
+            side: THREE.DoubleSide, depthWrite: false, alphaTest: 0.08 }));
+        m.renderOrder = 2; // jaring sesudah benda padat, urutan tetap
         goal.add(m);
         return m;
       }
@@ -5743,8 +5774,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (mx < -246) return true; // pagar tidak menembus parkir barat tribun
       return false;
     }
+    // depthWrite mati: panel pagar transparan tidak saling
+    // z-fighting/berkedip di sudut dan persilangan panel
     var fenceMat = new THREE.MeshStandardMaterial({ color: 0x2e8f6e, transparent: true,
-      opacity: 0.34, roughness: 0.8, side: THREE.DoubleSide });
+      opacity: 0.34, roughness: 0.8, side: THREE.DoubleSide, depthWrite: false });
     // pagar digabung 3 InstancedMesh (panel, rel atas, tiang): ringan di HP
     var panelInst = [], railInst = [], postInst = [];
     fenceSegs.forEach(function (seg) {
@@ -5758,7 +5791,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       postInst.push({ x: seg[0][0], y: 1.3, z: seg[0][1], sx: 0.2, sy: 2.6, sz: 0.2, rotY: 0 });
       addBoxSolid(mx, mz, len + 0.25, 0.3, 0, 2.5, rotY, false); // pagar padat, tidak bisa dilompati
     });
-    [[panelInst, fenceMat], [railInst, null], [postInst, null]].forEach(function (pair) {
+    [[panelInst, fenceMat], [railInst, null], [postInst, null]].forEach(function (pair, pairIdx) {
       var inst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
         pair[1] || new THREE.MeshStandardMaterial({ color: 0x1f5c46, roughness: 0.85 }),
         pair[0].length);
@@ -5769,7 +5802,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
       });
-      inst.castShadow = true; inst.receiveShadow = true;
+      // panel transparan tidak melempar bayangan padat (bayangan
+      // pagar utuh yang berkedip di tanah); rel & tiang tetap
+      inst.castShadow = pairIdx > 0; inst.receiveShadow = true;
+      if (pairIdx === 0) inst.renderOrder = 2;
       g.add(inst);
     });
     signBoard("STADION\nKRIDANGGO", -129, ST.z + 38, Math.PI / 2, 7.5, "#175a78", "#ffffff", 0.05);
@@ -5829,8 +5865,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     tgCyl(13.9, 14.15, 0.62, 0xd97b2f, 0.62);
     tgCyl(13.15, 13.15, 0.3, 0x2e7d5b, 0.78);
     var poolWater = tgCyl(12.85, 12.85, 0.16, 0x3fa7c4, 0.9, 40,
-      { roughness: 0.25, transparent: true, opacity: 0.92 });
+      { roughness: 0.25, transparent: true, opacity: 0.92, depthWrite: false });
     poolWater.castShadow = false;
+    poolWater.renderOrder = 2; // air selalu sesudah dasar kolam, tidak bertukar urutan
     // pagar besi oranye pola lengkung hati seperti foto nyata:
     // tiap bidang ada lengkung tapal kuda + lingkaran hati di
     // puncaknya, dua rel melingkar, tiang utama berujung bola;
@@ -5927,9 +5964,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     // tengah; berdenyut halus di animasi
     fountainJets = [];
     var jetMat = new THREE.MeshStandardMaterial({ color: 0xbfe8f5, roughness: 0.2,
-      transparent: true, opacity: 0.55, emissive: 0x2e6b7a, emissiveIntensity: 0.25 });
+      transparent: true, opacity: 0.55, emissive: 0x2e6b7a, emissiveIntensity: 0.25,
+      depthWrite: false });
     var foamMat = new THREE.MeshStandardMaterial({ color: 0xeaf7fb, roughness: 0.4,
-      transparent: true, opacity: 0.8 });
+      transparent: true, opacity: 0.8, depthWrite: false });
     var nozzleMat = new THREE.MeshStandardMaterial({ color: 0x46545a, roughness: 0.6, metalness: 0.4 });
     function addJet(rFrom, rTo, peak, tube, off) {
       var jna = off * Math.PI * 2;
@@ -7211,6 +7249,12 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (box.isEmpty()) return;
       box.getCenter(center);
       obj.userData.zoneCenter = [center.x, center.z];
+      // radius tapak mesh: mesh besar (tribun, lintasan, lapangan)
+      // dinilai dari tepinya, bukan titik tengahnya, jadi tidak
+      // muncul/hilang utuh selagi sebagian masih terlihat
+      var bs = box.getSize(new THREE.Vector3());
+      // dibatasi 55 m: kawasan jauh tetap tidak bocor ke kawasan fokus
+      obj.userData.zoneRadius = Math.min(55, Math.max(bs.x, bs.z) / 2);
       obj.userData.zoneVisible = true;
       var zone = "alun", bestD = Infinity;
       Object.keys(ZONE_CENTERS).forEach(function (zn) {
@@ -7231,24 +7275,32 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     else if (!zoneOverview && camDist > 345) zoneOverview = true;
     else if (zoneOverview && camDist < 315) zoneOverview = false;
     var overview = zoneOverview;
+    /* Radius tampil mengikuti jarak kamera: kamera dekat cukup
+       kawasan sekitar fokus, kamera jauh (zoom out Main/Tonton)
+       memang melihat jauh sehingga mesh di dalam pandangan tidak
+       boleh hilang/muncul di tepi. Histeresis 34 m di semua ambang
+       dan jarak diukur ke tepi mesh (d - radius tapak). */
+    var viewR = clamp(camDist * 1.45, 228, 980);
     ["alun", "stadion", "tugu"].forEach(function (zone) {
       var c = ZONE_CENTERS[zone] || [0, 0];
       var zoneDist = Math.hypot(focusX - c[0], focusZ - c[1]);
       zoneShown[zone] = overview ||
-        (zoneShown[zone] ? zoneDist < 218 : zoneDist < 192);
+        (zoneShown[zone] ? zoneDist < viewR + 34 : zoneDist < viewR);
       zoneDetail[zone].forEach(function (obj) {
         var oc = obj.userData.zoneCenter || c;
-        var d = Math.hypot(focusX - oc[0], focusZ - oc[1]);
+        var d = Math.hypot(focusX - oc[0], focusZ - oc[1]) -
+          (obj.userData.zoneRadius || 0);
         var show = overview ||
-          (obj.userData.zoneVisible ? d < 242 : d < 218);
+          (obj.userData.zoneVisible ? d < viewR + 34 : d < viewR);
         obj.userData.zoneVisible = show;
         if (obj.visible !== show) obj.visible = show;
       });
     });
+    var npcR = clamp(camDist * 1.1, 190, 720);
     npcs.forEach(function (npc) {
       var d = Math.hypot(npc.x - focusX, npc.z - focusZ);
       var show = overview || npc === selectedNpc ||
-        (npc.root.visible ? d < 182 : d < 162);
+        (npc.root.visible ? d < npcR + 24 : d < npcR);
       if (npc.root.visible !== show) npc.root.visible = show;
     });
   }
@@ -9745,8 +9797,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
          jauh/tepi longgar, yang hilang baru muncul di ambang dekat,
          jadi label di batas jarak/layar tidak berkedip. */
       var wasLabel = !!npc.labelShown;
-      var edgeX = wasLabel ? 22 : 40, edgeTop = wasLabel ? 44 : 64;
-      var distLimit = wasLabel ? 104 : 95;
+      var edgeX = wasLabel ? 18 : 44, edgeTop = wasLabel ? 38 : 68;
+      var distLimit = wasLabel ? 112 : 92;
       var hide = npc.cfg.noLabel || projV.z > 1 || x < edgeX || x > w - edgeX ||
         y < edgeTop || y > h - 24 ||
         zoneOverview || (!isPlayer && focusDist > distLimit);
@@ -9754,7 +9806,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         prio: isPlayer ? -1 : focusDist,
         showBub: false, bx: x, by: y };
       if (npc.bubbleEl && npc.bubbleT > 0 && npc.bubbleText &&
-          focusDist <= (npc.bubbleShown ? 104 : 95) &&
+          focusDist <= (npc.bubbleShown ? 112 : 92) &&
           projV.z <= 1 && !zoneOverview && x > 20 && x < w - 20 && y < h - 20) {
         projV.set(npc.x, labelBaseY + 4.35 * (npc.cfg.scale || 1) + npc.y, npc.z).project(cityCamera);
         item.bx = (projV.x * 0.5 + 0.5) * w;
@@ -9776,8 +9828,16 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     // kecuali label lama yang hanya bersinggungan tipis (histeresis
     // tabrakan supaya dua label berdekatan tidak bergantian kedip)
     var placedLabels = [];
+    var labelNow = performance.now();
     items.forEach(function (item) {
       var el = item.npc.labelEl;
+      // label yang baru tertimpa label lain dikunci sembunyi 550 ms:
+      // dua label berdekatan tidak bergantian muncul-hilang (kedip)
+      if (item.prio >= 0 && item.npc.labelBlockUntil > labelNow) {
+        el.style.display = "none"; item.labelRect = null;
+        item.npc.labelShown = false;
+        return;
+      }
       if (item.hideLabel) {
         el.style.display = "none"; item.labelRect = null;
         item.npc.labelShown = false;
@@ -9799,6 +9859,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
           el.style.display = "none";
           item.labelRect = null;
           item.npc.labelShown = false;
+          item.npc.labelBlockUntil = labelNow + 550;
           return;
         }
       }
@@ -9825,6 +9886,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     bubbleItems.forEach(function (item) {
       var bub = item.npc.bubbleEl;
       if (!bub) return;
+      // gelembung yang baru gagal ditempatkan dikunci 550 ms, tidak kedip
+      if (item.npc.bubbleBlockUntil > labelNow) {
+        bub.style.display = "none"; item.npc.bubbleShown = false; return;
+      }
       if (!item.showBub) {
         bub.style.display = "none"; item.npc.bubbleShown = false; return;
       }
@@ -9844,7 +9909,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         if (by - bh < reservedTop) { ok = false; break; }
       }
       if (!ok) {
-        bub.style.display = "none"; item.npc.bubbleShown = false; return;
+        bub.style.display = "none"; item.npc.bubbleShown = false;
+        item.npc.bubbleBlockUntil = labelNow + 550; return;
       }
       bub.style.left = bx + "px";
       bub.style.top = by + "px";
@@ -9955,9 +10021,16 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
           sndClap(crowdVol * (crowdCheerT > 0 ? 1 : 0.55));
         }
       }
+      /* Culling kawasan diperbarui begitu fokus bergerak >3,5 m atau
+         zoom berubah >12 m (bukan menunggu timer 0,45 dtk yang
+         membuat tepi kawasan terlambat muncul/hilang lalu meloncat),
+         dan paling lambat tiap 0,6 dtk saat diam. */
       zoneTimer -= dt;
-      if (zoneTimer <= 0) {
-        zoneTimer = 0.45;
+      if (zoneTimer <= 0 ||
+          Math.hypot(refX - lastZoneX, refZ - lastZoneZ) > 3.5 ||
+          Math.abs(cityCam.dist - lastZoneDist) > 12) {
+        zoneTimer = 0.6;
+        lastZoneX = refX; lastZoneZ = refZ; lastZoneDist = cityCam.dist;
         updateZoneDetail(refX, refZ, cityCam.dist);
       }
       drawMinimap(); // mengikuti player; digambar ulang hanya bila bergerak
@@ -10114,7 +10187,21 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         var up = new THREE.Vector3().crossVectors(right, fwd).normalize();
         sunAnchor.basis = { right: right, up: up };
       }
-      var texel = 410 / citySun.shadow.mapSize.x;
+      /* Area bayangan mengikuti jarak kamera, terkuantisasi 6 m:
+         kamera dekat area sempit (texel kecil, tepi bayangan stabil
+         tidak bergerigi kedip), kamera jauh area lebar sampai 205 m.
+         Kuantisasi mencegah area berubah tiap frame saat zoom. */
+      var wantHalf = Math.round(clamp(cityCam.dist * 1.7, 78, 205) / 6) * 6;
+      if (sunAnchor.half !== wantHalf) {
+        sunAnchor.half = wantHalf;
+        citySun.shadow.camera.left = -wantHalf;
+        citySun.shadow.camera.right = wantHalf;
+        citySun.shadow.camera.top = wantHalf;
+        citySun.shadow.camera.bottom = -wantHalf;
+        citySun.shadow.camera.updateProjectionMatrix();
+        sunAnchor.x = 1e9; sunAnchor.z = 1e9; // snap ulang dengan texel baru
+      }
+      var texel = (sunAnchor.half * 2) / citySun.shadow.mapSize.x;
       var rb = sunAnchor.basis.right, ub = sunAnchor.basis.up;
       var aCoord = cityCam.tx * rb.x + cityCam.tz * rb.z;
       var bCoord = cityCam.tx * ub.x + cityCam.tz * ub.z;

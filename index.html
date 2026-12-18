@@ -158,13 +158,19 @@
     background: rgba(255,253,246,.96); border: 3px solid #173f4f; box-shadow: 0 4px 0 #173f4f;
     padding: 8px 14px; min-height: 46px; font-size: 15px; }
   .chunk-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #173f4f; }
-  .map-title { flex: 1; min-width: 0; }
+  .map-title { flex: 0 1 auto; min-width: 0; max-width: calc(100vw - 176px); }
   /* judul kawasan TUNGGAL: bayangan hanya lembut menyebar, tanpa
      salinan huruf solid bergeser yang terbaca sebagai judul dobel */
   .map-title h2 { margin: 0; font-family: "Baloo 2", sans-serif; color: #fff; font-size: clamp(22px, 5.5vw, 30px);
     font-weight: 800; line-height: 1.14; padding-top: 2px; text-shadow: 0 2px 10px rgba(13,61,82,.6); white-space: nowrap; }
   .map-title p { margin: 3px 0 0; font-size: 12px; font-weight: 900; color: #fff; line-height: 1.25;
-    text-shadow: 0 1px 7px rgba(13,61,82,.65); white-space: normal; overflow: visible; }
+    text-shadow: 0 1px 7px rgba(13,61,82,.65); white-space: normal; overflow: visible;
+    overflow-wrap: break-word; }
+  @media (max-width: 480px) {
+    .map-title { max-width: calc(100vw - 158px); }
+    .map-title p { font-size: 10.5px; line-height: 1.2; }
+    .city-top { align-items: flex-start; }
+  }
   #screen-city .map-title { background: rgba(23,63,79,.55); border: 3px solid rgba(255,255,255,.35);
     padding: 5px 10px 6px; }
   #mode-chip { flex: 0 0 auto; font-size: 11px; font-weight: 900; letter-spacing: .08em; color: #fff;
@@ -2390,6 +2396,15 @@
   function updateLabels() {
     labelsEl.classList.toggle("far", cam.dist > 920);
     var w = window.innerWidth, h = window.innerHeight, placed = [];
+    // panel UI peta dicadangkan: label pulau/kota tidak pernah
+    // bersembunyi di bawah tombol suara, judul, alat, atau kartu kota
+    [".map-top", "#btn-mute", ".map-tools", ".map-bottom"].forEach(function (sel) {
+      var ui = document.querySelector(sel);
+      if (!ui) return;
+      var ur = ui.getBoundingClientRect();
+      if (ur.width > 0 && ur.height > 0)
+        placed.push({ l: ur.left, r: ur.right, t: ur.top, b: ur.bottom });
+    });
     var sorted = labelItems.slice().sort(function (a, b) { return a.pr - b.pr; });
     sorted.forEach(function (item) {
       projV.copy(item.pos).project(camera);
@@ -3235,7 +3250,7 @@
           pavingPoly: layeredPoly(R - 3.4, 8.9),
           kerbPoly: layeredPoly(R - 0.35, 5.85),
           aspPoly: layeredPoly(R, 5.5),
-          node: node
+          node: node, thetaDeg: theta * 180 / Math.PI, bis: bis
         });
       }
     });
@@ -5266,23 +5281,93 @@
       });
       /* Garis tepi aspal menerus di kedua sisi (offset 4,9 m dari
          garis tengah, di dalam kanstin 5,5 m): lebar lajur terbaca
-         konsisten di semua ruas dan lengkung. Garis putus hanya di
-         simpang (masuk aspal ruas lain), zebra, dan pintu masuk —
-         tidak pernah menyeberangi persimpangan atau trotoar. */
+         konsisten di semua ruas dan lengkung. Garis putus tepat di
+         mulut simpang: titik garis yang sisi luarnya sudah aspal
+         ruas lain (probe 1,6 m ke luar masuk aspal/hidung garpu)
+         tidak digambar, jadi marka tidak pernah melintasi mulut
+         persimpangan. Jarak dihitung dari garis tengah TERFILLET
+         (lengkung asli), bukan ruas mentah lurus yang membuat
+         marka bocor masuk aspal belokan. Belokan Sukowati-
+         Sudirman (ruas 7+20) satu jalan menerus. */
+      var filSegs = [];
+      allRoads.forEach(function (line, li) {
+        for (var i = 1; i < line.length; i++)
+          filSegs.push([li, line[i-1][0], line[i-1][1], line[i][0], line[i][1]]);
+      });
       function distToOtherRoad(x, z, own) {
         var best = Infinity;
-        ROAD_SEGMENTS_RAW.forEach(function (line, li) {
-          if (li === own) return;
-          for (var i = 1; i < line.length; i++) {
-            var ax = line[i-1][0], az = line[i-1][1], bx = line[i][0], bz = line[i][1];
-            var dx = bx-ax, dz = bz-az, len2 = dx*dx+dz*dz || 1;
-            var f = Math.max(0, Math.min(1, ((x-ax)*dx+(z-az)*dz)/len2));
-            var d = Math.hypot(x-(ax+dx*f), z-(az+dz*f));
-            if (d < best) best = d;
-          }
-        });
+        for (var s = 0; s < filSegs.length; s++) {
+          var sg = filSegs[s];
+          if (sg[0] === own) continue;
+          if (own === -3 && (sg[0] === 7 || sg[0] === 20)) continue;
+          if (x < Math.min(sg[1], sg[3]) - 7 || x > Math.max(sg[1], sg[3]) + 7 ||
+              z < Math.min(sg[2], sg[4]) - 7 || z > Math.max(sg[2], sg[4]) + 7) continue;
+          var dx = sg[3]-sg[1], dz = sg[4]-sg[2], len2 = dx*dx+dz*dz || 1;
+          var f = Math.max(0, Math.min(1, ((x-sg[1])*dx+(z-sg[2])*dz)/len2));
+          var d = Math.hypot(x-(sg[1]+dx*f), z-(sg[2]+dz*f));
+          if (d < best) best = d;
+        }
         return best;
       }
+      function inForkNose(x, z) {
+        for (var fi = 0; fi < FORK_ARCS.length; fi++) {
+          var nose = FORK_ARCS[fi];
+          if (nose.thetaDeg >= 130) continue; // belokan menerus, bukan mulut simpang
+          if (Math.hypot(x - nose.node[0], z - nose.node[1]) > 30) continue;
+          var poly = nose.aspPoly, inside = false;
+          for (var pi = 0, pj = poly.length - 1; pi < poly.length; pj = pi++) {
+            var xi = poly[pi][0], zi = poly[pi][1];
+            var xj = poly[pj][0], zj = poly[pj][1];
+            if ((zi > z) !== (zj > z) &&
+                x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+          }
+          if (inside) return true;
+        }
+        return false;
+      }
+      /* Lidah trotoar garpu lancip (sudut <=82 derajat): bidang
+         paving solid di antara dua lengan yang menjauh dipecah
+         petak tanaman belah ketupat mengikuti garis offset kedua
+         lengan (jarak 6,2..8,6 m dari garis tengah), berbingkai
+         kanstin dan semak kecil. Petak hanya digambar bila semua
+         sudutnya benar-benar di atas paving (jarak ke garis
+         tengah mana pun 6,0..9,0 m), jadi tidak menimpa aspal
+         lengan yang membelok. */
+      FORK_ARCS.forEach(function (nose) {
+        if (nose.thetaDeg > 82) return;
+        if (Math.abs(nose.node[0] - centerX) > widthM / 2 + 30 ||
+            Math.abs(nose.node[1] - centerZ) > depthM / 2 + 30) return;
+        var A = nose.thetaDeg * Math.PI / 360;
+        var b = nose.bis, p = [-b[1], b[0]], node = nose.node;
+        function W(ss, t) {
+          return [node[0] + b[0] * ss + p[0] * t,
+                  node[1] + b[1] * ss + p[1] * t];
+        }
+        var dIn = 6.2, dOut = 8.6;
+        var verts = [W(dIn / Math.sin(A), 0),
+          W((dIn + dOut) / 2 / Math.sin(A), (dOut - dIn) / (2 * Math.cos(A))),
+          W(dOut / Math.sin(A), 0),
+          W((dIn + dOut) / 2 / Math.sin(A), -(dOut - dIn) / (2 * Math.cos(A)))];
+        for (var vi = 0; vi < verts.length; vi++) {
+          var dv = distToOtherRoad(verts[vi][0], verts[vi][1], -2);
+          if (dv < 6.0 || dv > 9.0) return;
+        }
+        fillPoly(verts, "#79a856");
+        ctx.strokeStyle = "#8f8672"; ctx.lineWidth = 0.3 * S;
+        ctx.beginPath();
+        verts.forEach(function (pt, i) {
+          if (i === 0) ctx.moveTo(X(pt[0]), Y(pt[1]));
+          else ctx.lineTo(X(pt[0]), Y(pt[1]));
+        });
+        ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = "#4d7a38";
+        [0.32, 0.55, 0.78].forEach(function (fr) {
+          var cpt = W((dIn + (dOut - dIn) * fr) / Math.sin(A), 0);
+          ctx.beginPath();
+          ctx.arc(X(cpt[0]), Y(cpt[1]), 0.55 * S, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      });
       var drivewayPts = [[18,65.9],[-116,-202],[-266,-225],[-185,-113]];
       function markingSkip(x, z, nodeR, zebraR) {
         var i;
@@ -5299,10 +5384,28 @@
       ctx.lineCap = "butt"; ctx.lineJoin = "round";
       indices.forEach(function (ri) {
         var road = allRoads[ri];
+        // rapatkan titik tiap 0,8 m: putus marka di mulut simpang
+        // tepat, tidak melompat menyeberangi sudut mulut
+        var dense = [];
+        for (var di = 1; di < road.length; di++) {
+          var da = road[di - 1], db = road[di];
+          var dlen = Math.hypot(db[0] - da[0], db[1] - da[1]);
+          var dn = Math.max(1, Math.floor(dlen / 0.8));
+          for (var dk = 0; dk < dn; dk++)
+            dense.push([da[0] + (db[0] - da[0]) * dk / dn,
+                        da[1] + (db[1] - da[1]) * dk / dn]);
+        }
+        dense.push(road[road.length - 1]);
+        var ownKey = (ri === 7 || ri === 20) ? -3 : ri;
         [-4.9, 4.9].forEach(function (off) {
           var run = [];
           function flush() {
-            if (run.length > 1) {
+            // fragmen marka pendek di antara dua mulut dibuang
+            var runLen = 0;
+            for (var ri2 = 1; ri2 < run.length; ri2++)
+              runLen += Math.hypot(run[ri2][0] - run[ri2-1][0],
+                                   run[ri2][1] - run[ri2-1][1]);
+            if (run.length > 1 && runLen >= 6) {
               ctx.beginPath();
               run.forEach(function (pt, i) {
                 if (i === 0) ctx.moveTo(X(pt[0]), Y(pt[1]));
@@ -5312,11 +5415,16 @@
             }
             run = [];
           }
-          road.forEach(function (pt, i) {
-            var p0 = road[Math.max(0, i - 1)], p1 = road[Math.min(road.length - 1, i + 1)];
+          dense.forEach(function (pt, i) {
+            var p0 = dense[Math.max(0, i - 2)];
+            var p1 = dense[Math.min(dense.length - 1, i + 2)];
             var dx = p1[0] - p0[0], dz = p1[1] - p0[1], len = Math.hypot(dx, dz) || 1;
-            var ex = pt[0] - dz / len * off, ez = pt[1] + dx / len * off;
-            if (markingSkip(ex, ez, 9.5, 6.5) || distToOtherRoad(ex, ez, ri) < 5.65) flush();
+            var nx = -dz / len, nz = dx / len;
+            var ex = pt[0] + nx * off, ez = pt[1] + nz * off;
+            var probeOff = off + (off > 0 ? 1.6 : -1.6);
+            var px = pt[0] + nx * probeOff, pz = pt[1] + nz * probeOff;
+            if (markingSkip(ex, ez, 0, 6.5) || inForkNose(ex, ez) ||
+                distToOtherRoad(px, pz, ownKey) < 5.6 || inForkNose(px, pz)) flush();
             else run.push([ex, ez]);
           });
           flush();
@@ -9824,15 +9932,27 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       }
       return null;
     }
-    // label dulu: yang bertabrakan dengan label lebih utama hilang,
-    // kecuali label lama yang hanya bersinggungan tipis (histeresis
-    // tabrakan supaya dua label berdekatan tidak bergantian kedip)
+    /* Label dulu, TIDAK PERNAH bertumpuk menutupi tulisan: label
+       yang bertabrakan dengan label lebih utama (mis. pengemudi
+       gojek dan penumpang di titik yang sama) digeser bertumpuk
+       rapi ke atas label itu, lalu ke bawah/samping bila atas
+       penuh; hanya bila semua posisi bertabrakan label
+       disembunyikan dan dikunci 550 ms anti-kedip. Posisi geser
+       sebelumnya dicoba lebih dulu supaya tumpukan stabil, dan
+       label dijepit utuh di dalam layar (tidak terpotong tepi).
+       Panel UI atas (judul, minimap, tombol suara) dicadangkan
+       supaya label tidak menimpa/menutupi UI. */
     var placedLabels = [];
+    [".city-top", "#minimap-wrap", "#btn-mute"].forEach(function (sel) {
+      var ui = document.querySelector(sel);
+      if (!ui) return;
+      var ur = ui.getBoundingClientRect();
+      if (ur.width > 0 && ur.height > 0 && ur.bottom > 0 && ur.top < h)
+        placedLabels.push({ x: ur.left, y: ur.top, w: ur.width, h: ur.height, ui: true });
+    });
     var labelNow = performance.now();
     items.forEach(function (item) {
       var el = item.npc.labelEl;
-      // label yang baru tertimpa label lain dikunci sembunyi 550 ms:
-      // dua label berdekatan tidak bergantian muncul-hilang (kedip)
       if (item.prio >= 0 && item.npc.labelBlockUntil > labelNow) {
         el.style.display = "none"; item.labelRect = null;
         item.npc.labelShown = false;
@@ -9844,28 +9964,44 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         return;
       }
       el.style.display = "block";
-      el.style.left = item.lx + "px";
-      el.style.top = item.ly + "px";
       el.classList.toggle("sel", mode === "main" && item.npc === selectedNpc);
-      var rect = { x: item.lx - el.offsetWidth / 2, y: item.ly - el.offsetHeight,
-        w: el.offsetWidth, h: el.offsetHeight };
-      var hit = item.prio >= 0 ? overlaps(rect, placedLabels, 4) : null;
-      if (hit) {
-        var overlapW = Math.min(rect.x + rect.w, hit.x + hit.w) - Math.max(rect.x, hit.x);
-        var overlapH = Math.min(rect.y + rect.h, hit.y + hit.h) - Math.max(rect.y, hit.y);
-        var frac = Math.max(0, overlapW) * Math.max(0, overlapH) /
-          Math.max(1, rect.w * rect.h);
-        if (!item.wasLabel || frac > 0.42) {
-          el.style.display = "none";
-          item.labelRect = null;
-          item.npc.labelShown = false;
-          item.npc.labelBlockUntil = labelNow + 550;
-          return;
-        }
+      var lw = el.offsetWidth, lh = el.offsetHeight;
+      var baseX = Math.max(lw / 2 + 4, Math.min(w - lw / 2 - 4, item.lx));
+      var offsets = [[0, 0], [0, -38], [0, -76], [0, 38],
+                     [-78, -20], [78, -20], [0, -114], [0, 76]];
+      var prevOff = item.npc.labelOffIdx || 0;
+      var order = offsets.map(function (_, oi) { return oi; })
+        .sort(function (a, b) {
+          return (a === prevOff ? -1 : a) - (b === prevOff ? -1 : b);
+        });
+      var chosen = null, chosenIdx = 0;
+      for (var oi2 = 0; oi2 < order.length; oi2++) {
+        var off = offsets[order[oi2]];
+        var cx = Math.max(lw / 2 + 4, Math.min(w - lw / 2 - 4, baseX + off[0]));
+        var cy = item.ly + off[1];
+        var rect = { x: cx - lw / 2, y: cy - lh, w: lw, h: lh };
+        if (rect.y < 4 || rect.y + lh > h - 4) continue;
+        // posisi asal hanya dipakai lagi bila benar-benar bebas
+        // dengan margin longgar (anti osilasi tumpuk<->asal)
+        var pad = (order[oi2] === 0 && prevOff !== 0) ? 12 : 4;
+        if (item.prio >= 0 && overlaps(rect, placedLabels, pad)) continue;
+        if (item.prio < 0 && overlaps(rect, placedLabels.filter(function (r) { return r.ui; }), 2)) continue;
+        chosen = rect; chosenIdx = order[oi2];
+        el.style.left = cx + "px";
+        el.style.top = cy + "px";
+        break;
       }
-      item.labelRect = rect;
+      if (!chosen) {
+        el.style.display = "none";
+        item.labelRect = null;
+        item.npc.labelShown = false;
+        item.npc.labelBlockUntil = labelNow + 550;
+        return;
+      }
+      item.npc.labelOffIdx = chosenIdx;
+      item.labelRect = chosen;
       item.npc.labelShown = true;
-      placedLabels.push(rect);
+      placedLabels.push(chosen);
     });
     // gelembung: di bawah notifikasi, di atas label sendiri, bebas tabrakan
     var toastEl = document.getElementById("city-toast");
@@ -10344,6 +10480,18 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     // player, titik wilayah lain menempel di tepi searah posisinya
     // supaya tetap terbaca dan bisa diketuk
     if (!withLabels) minimapMarkers = [];
+    // label wilayah tidak pernah bertumpuk: posisi yang menimpa
+    // label sebelumnya digeser vertikal sampai bebas
+    var placedMapLabels = [{ x: (withLabels ? w - 34 : w - 46) - 16,
+      y: (withLabels ? 34 : 46) - 14, w: 32, h: 28 }];
+    function mapLabelFree(cx, cy, tw, th) {
+      for (var i = 0; i < placedMapLabels.length; i++) {
+        var o = placedMapLabels[i];
+        if (cx - tw/2 < o.x + o.w + 3 && cx + tw/2 + 3 > o.x &&
+            cy - th/2 < o.y + o.h + 3 && cy + th/2 + 3 > o.y) return false;
+      }
+      return true;
+    }
     TELEPORT_POINTS.forEach(function (tp) {
       var px = pr.x(tp.x), py = pr.y(tp.z);
       var edge = false;
@@ -10375,6 +10523,12 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         var tw2 = ctx.measureText(tp.mapLabel || tp.label).width;
         var lx2 = Math.max(tw2/2 + 8, Math.min(w - tw2/2 - 8, px + (tp.lx || 0)));
         var ly2 = Math.max(18, Math.min(h - 18, py + (tp.ly || 0)));
+        [0, -30, 30, -60, 60].forEach(function (dy) {
+          if (dy && mapLabelFree(lx2, ly2, tw2, 26)) return;
+          var candY = Math.max(18, Math.min(h - 18, ly2 + dy));
+          if (mapLabelFree(lx2, candY, tw2, 26)) ly2 = candY;
+        });
+        placedMapLabels.push({ x: lx2 - tw2/2, y: ly2 - 13, w: tw2, h: 26 });
         ctx.strokeText(tp.mapLabel || tp.label, lx2, ly2);
         ctx.fillStyle = "#12303a";
         ctx.fillText(tp.mapLabel || tp.label, lx2, ly2);
@@ -10391,6 +10545,14 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         var maxLd = w/2 - 26;
         if (ld > maxLd) { labelX = w/2 + ldx/ld*maxLd; labelY = h/2 + ldy/ld*maxLd; }
         labelX = Math.max(tw/2 + 6, Math.min(w - tw/2 - 6, labelX));
+        [0, -25, 25, -50, 50].forEach(function (dy) {
+          if (dy && mapLabelFree(labelX, labelY, tw, 22)) return;
+          var candY = Math.max(16, Math.min(h - 16, labelY + dy));
+          var cdx = labelX - w/2, cdy = candY - h/2;
+          if (Math.hypot(cdx, cdy) > maxLd + 8) return;
+          if (mapLabelFree(labelX, candY, tw, 22)) labelY = candY;
+        });
+        placedMapLabels.push({ x: labelX - tw/2, y: labelY - 11, w: tw, h: 22 });
         ctx.strokeText(tp.mapLabel, labelX, labelY);
         ctx.fillStyle = "#ffffff";
         ctx.fillText(tp.mapLabel, labelX, labelY);

@@ -284,7 +284,7 @@
   }
   /* ---------- city (Alun-alun Pancasila) ---------- */
   #npc-labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
-  .npc-label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap;
+  .npc-label { position: absolute; transform: translate(-50%, -100%); transform-origin: 50% 100%; white-space: nowrap;
     font-size: 11px; font-weight: 900; color: #12303a; background: rgba(255,253,246,.94);
     border: 2px solid #173f4f; padding: 2px 8px; box-shadow: 0 2px 0 #173f4f; }
   .npc-label small { display: block; font-size: 8.5px; letter-spacing: .06em; color: #b02a1e; text-align: center; }
@@ -366,7 +366,7 @@
   #screen-city.main #btn-city-change { display: block; }
   /* balon sapaan di atas NPC */
   #npc-bubbles { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
-  .npc-bubble { position: absolute; transform: translate(-50%, -100%); display: none;
+  .npc-bubble { position: absolute; transform: translate(-50%, -100%); transform-origin: 50% 100%; display: none;
     max-width: 190px; text-align: center; font-size: 12px; font-weight: 900; line-height: 1.3;
     color: #12303a; background: #fffdf6; border: 3px solid #173f4f; padding: 6px 10px;
     box-shadow: 0 3px 0 #173f4f; }
@@ -586,6 +586,22 @@
     box-shadow: 0 4px 0 #46545a; cursor: default; }
   .gojek-dests button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #046c36; }
   #btn-gojek-cancel { margin-top: 12px; }
+  /* kolom UI kanan selalu utuh di dalam viewport, termasuk
+     landscape HP pendek: lebar dibatasi dari tepi kanan aman */
+  #minimap-wrap { max-width: calc(100vw - var(--safe-r) - 8px); }
+  .city-context, .city-actions { max-width: calc(100vw - var(--safe-r) - 8px); }
+  .city-context button { max-width: calc(100vw - var(--safe-r) - 16px); }
+  @media (orientation: landscape) and (max-height: 640px) {
+    #minimap-wrap { width: 104px; top: calc(var(--safe-t) + 64px); }
+    #minimap { width: 92px; height: 92px; }
+    #btn-minimap-all { font-size: 9.5px; min-height: 26px; padding: 4px 3px; }
+    #btn-mute { top: calc(var(--safe-t) + 64px); width: 40px; height: 40px; }
+    .city-context button { font-size: 12.5px; padding: 7px 12px; min-height: 40px; }
+    #screen-city.main .city-context { bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 76px); }
+    #screen-city.main #joy { width: 92px; height: 92px; }
+    #screen-city.main .city-actions button { width: 50px; height: 50px; font-size: 11.5px; }
+    #screen-city .map-title p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .logo-crest, #salatiga-label, .load-stages li.doing i { animation: none; }
   }
@@ -767,7 +783,7 @@
     <button id="btn-city-menu" class="chunk-btn" type="button">Menu</button>
     <div class="map-title">
       <h2>Salatiga</h2>
-      <p id="city-subtitle">Alun-alun · Stadion · Tugu Jam</p>
+      <p id="city-subtitle">Alun-alun · Stadion · Tugu Jam · UKSW</p>
     </div>
     <span id="city-mode-chip">MODE: MAIN</span>
   </div>
@@ -822,6 +838,7 @@
         <button id="btn-view-monument" type="button">Monumen</button>
         <button id="btn-view-stadium" type="button">Stadion</button>
         <button id="btn-view-tugu" type="button">Tugu Jam</button>
+        <button id="btn-view-uksw" type="button">UKSW</button>
       </div>
     </div>
   </div>
@@ -834,7 +851,7 @@
       <button id="btn-pick-back" class="chunk-btn" type="button">&#8592; Peta</button>
       <div class="map-title">
         <h2>Salatiga</h2>
-        <p>Alun-alun, Stadion &amp; Tugu Jam</p>
+        <p>Alun-alun, Stadion, Tugu Jam &amp; UKSW</p>
       </div>
       <span id="mode-chip-pick" style="flex:0 0 auto;font-size:11px;font-weight:900;letter-spacing:.08em;color:#fff;background:#57a639;border:3px solid #2e5c1a;box-shadow:0 4px 0 #2e5c1a;padding:9px 11px;">MODE: MAIN</span>
     </div>
@@ -878,6 +895,7 @@
       <button id="btn-gojek-alun" type="button">Alun-alun Pancasila</button>
       <button id="btn-gojek-stadion" type="button">Stadion Kridanggo</button>
       <button id="btn-gojek-tugu" type="button">Tugu Jam Tamansari</button>
+      <button id="btn-gojek-uksw" type="button">UKSW Diponegoro</button>
     </div>
     <button id="btn-gojek-cancel" class="big-btn" type="button">Batal</button>
   </div>
@@ -1069,12 +1087,13 @@
     alun:    { wind: 0.05,  traffic: 0,    crowd: 0 },
     jalan:   { wind: 0.02,  traffic: 0.18, crowd: 0 },
     stadion: { wind: 0.012, traffic: 0,    crowd: 0.055 },
-    tribun:  { wind: 0,     traffic: 0,    crowd: 0.14 }
+    tribun:  { wind: 0,     traffic: 0,    crowd: 0.14 },
+    kampus:  { wind: 0.035, traffic: 0,    crowd: 0 }
   };
   var ZONE_PATTERN = {
     menu: "suling-lembut-pelan", alun: "gamelan-hidup-burung",
     jalan: "lalu-lintas-tanpa-musik", stadion: "fanfare-trompet-cepat",
-    tribun: "sorakan-tepuk-tanpa-musik"
+    tribun: "sorakan-tepuk-tanpa-musik", kampus: "piano-lembut-burung-kampus"
   };
   function applySceneLevels() {
     if (!audioCtx || !windGain) return;
@@ -1109,6 +1128,7 @@
       else if (zone === "tribun") { chantPulse(now, 1.2); clapAt(now + 0.1, 1.3); }
       else if (zone === "stadion") whistleAt(now, 0.028);
       else if (zone === "alun") birdChirp(now);
+      else if (zone === "kampus") { birdChirp(now); metalNote(degFreq(4, 0), now + 0.12, 0.035, 2.4, bgmGain); }
     }
   }
   function sndWhistle() {
@@ -1205,9 +1225,13 @@
   /* ambience Pak Laras: pola sendiri, pelan, ikut kedekatan kamera */
   var LARAS_LINE  = [3,-1,4,-1, 5,-1,4,3, 2,-1,3,-1, 4,-1,-1,-1,
                      3,-1,2,-1, 1,-1,2,3, 0,-1,1,-1, 2,-1,-1,-1];
+  /* kampus UKSW: piano lembut tangga nada mayor pelan + burung,
+     beda dari gamelan alun-alun dan fanfare stadion */
+  var KAMPUS_MELODY = [7,-1,11,-1, 12,-1,11,7, 9,-1,7,-1, 4,-1,-1,-1,
+                       7,-1,11,-1, 14,-1,12,11, 9,-1,7,4, 7,-1,-1,-1];
   var stepIdx = 0, nextStepTime = 0, schedulerTimer = null, bgmCycle = 0;
   /* tempo tiap wilayah beda jauh: menu sangat pelan, stadion sangat cepat */
-  var ZONE_STEP_DUR = { menu: 0.52, alun: 0.3, jalan: 0.34, stadion: 0.19, tribun: 0.26 };
+  var ZONE_STEP_DUR = { menu: 0.52, alun: 0.3, jalan: 0.34, stadion: 0.19, tribun: 0.26, kampus: 0.42 };
   function stepDur() { return bgmStepDurCur; }
   function drumNote(t, vol, high) { // kendang: dentum rendah + kulit
     toneSweep(high ? 240 : 175, 68, t, vol, 0.16, "sine", bgmGain);
@@ -1353,6 +1377,16 @@
       // terjadwal + klakson jauh; derau lalu lintas dari lapisan ambience.
       if (step === 3 || step === 14 || step === 25) trafficPass(t);
       if (step === 20 && bgmCycle % 2 === 0) hornAt(t, 0.02);
+    } else if (zone === "kampus") {
+      // KAMPUS UKSW: piano lembut pelan (nada mayor berdenting panjang)
+      // + burung sesekali. Tanpa gamelan, tanpa lalu lintas.
+      var ksemi = KAMPUS_MELODY[step];
+      if (ksemi >= 0) {
+        metalNote(261.63 * Math.pow(2, ksemi / 12), t, 0.042, 2.6, bgmGain);
+        audioStats.bgmNotes++;
+      }
+      if (step % 16 === 0) metalNote(130.81, t, 0.03, 3.2, bgmGain);
+      if (step === 10 || step === 26) birdChirp(t);
     } else if (zone === "tribun") {
       // TRIBUN: tidak ada musik sama sekali. Hanya sorakan penonton
       // (lapisan ambience keras) + tepuk berirama + yel.
@@ -3032,8 +3066,8 @@
       board.tex.needsUpdate = true;
     });
   }
-  var zoneDetail = { alun: [], stadion: [], tugu: [] };
-  var zoneShown = { alun: true, stadion: true, tugu: true };
+  var zoneDetail = { alun: [], stadion: [], tugu: [], uksw: [] };
+  var zoneShown = { alun: true, stadion: true, tugu: true, uksw: true };
   var npcs = [], selectedNpc = null;
   var flagSegs = [], steamPuffs = [], musicNotes = [], ballMesh = null, stadiumBall = null;
   var fountainJets = [], tuguClockFaces = [], tuguClockMinute = -1, tuguGroup = null;
@@ -3058,6 +3092,14 @@
      menyambung Jl. Sukowati di sisi selatan alun-alun). Garis
      tengah ring bundaran R26 m, pulau tengah berpagar di dalamnya. */
   var TUGU = { x: 235, z: -215, r: 26 };
+  /* UKSW Kampus Diponegoro (bangunan keempat): kampus di sisi
+     timur laut Jl. Diponegoro, barat laut Bundaran Tamansari
+     (cek Google Maps + koordinat -7,3204, 110,4989). Lapangan
+     hijau besar di tengah dikelilingi jalan internal; Balairung
+     (BU-UKSW) di barat lapangan, Gedung B barat laut, Gedung E
+     utara lapangan, Perpustakaan Notohamidjojo timur laut,
+     Gedung FEB selatan dekat gerbang utama di Diponegoro. */
+  var UKSW = { x: -25, z: -452, gateX: -16, gateZ: -361 };
   /* Jaringan jalan raya dibangun dari dasarnya sebagai graf ruas:
      tiap ruas berakhir TEPAT di simpang (ujung rata), tidak ada ruas
      tumpang tindih/berimpit dan tidak ada lengkung garis tengah yang
@@ -3098,13 +3140,13 @@
     [[235,-189],[235,-140],[234,-80],[230,-20],[220,28],[202,54],[180,65.9]], // Jl. Jenderal Sudirman -> Sukowati
     [[260.6,-210.5],[292,-205],[326,-199]], // Jl. Pemuda ke timur
     [[239.5,-240.6],[243,-282],[246,-326]], // Jl. Pattimura ke utara
-    [[214.5,-231],[182,-254],[148,-276]] // Jl. Diponegoro ke barat laut
+    [[214.5,-231],[182,-254],[148,-276],[94,-306],[38,-330],[-18,-348],[-66,-356],[-112,-358]] // Jl. Diponegoro ke barat laut sampai gerbang UKSW, lengkung satu arah halus
   ];
   var ROAD_FILLET_R = [14,22,26,99,22,24,18,99,20,16,20,20,22,99,18,20,0.01,0.01,0.01,0.01,30,20,20,20];
   // ujung terminal di tepi dunia membulat; ujung simpang rata
   var ROAD_CAPS = [[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,1],
     [0,1],[0,1],[0,0],[0,1],[0,0],[0,0],[0,1],[0,0],
-    [0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,1],[0,1]];
+    [0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,1],[0,1]]; // ujung barat Diponegoro membulat di tepi dunia
   var ROAD_NODES = [[58,-64],[-58,-64],[-68,48],[-14,65.9],[82.9,65.9],
     [-264,-96],[-265,-150],[-117,-136],[180,65.9],
     [235,-189],[260.6,-210.5],[239.5,-240.6],[214.5,-231]];
@@ -3233,7 +3275,16 @@
            jalan di luar busur bingkai dihapus di paintRoadNetwork
            (erasePoly), tanah asli di bawahnya yang tampil, tanpa
            objek/dekorasi tambahan apa pun. */
-        var acute = theta < Math.PI / 2;
+        /* Semua sudut, termasuk garpu lancip, memakai konstruksi
+           yang sama seperti sudut yang sudah benar: busur kanstin
+           radius 5 m singgung ke kedua tepi aspal, pita trotoar
+           3,4 m mengikuti busur sepusat yang sama. Potongan tumpul
+           sepusat simpang yang lama meninggalkan fragmen segitiga
+           paving di antara ujung aspal dan busur kanstin serta
+           segitiga tanah di sambungan busur, jadi tidak dipakai
+           lagi; tidak ada penghapusan lidah dan tidak ada objek
+           penambal. Sudut membulat bersih satu lengkung menerus. */
+        var acute = false;
         var sPaving = Math.min(8.9 / Math.sin(theta / 2), 16.5);
         function acuteArc(s, offset) {
           function endPt(d, n) {
@@ -3377,7 +3428,10 @@
     { x: 254.2, z: -187.6, rot: -2.53, rootY: 0.04, half: 0.95, where: "bundaran" },
     { x: 215.8, z: -187.6, rot: 2.53, rootY: 0.04, half: 0.95, where: "bundaran" },
     { x: 18, z: 86.45, rot: Math.PI, rootY: 0.23, half: 2.25, where: "pangkalan gojek alun" },
-    { x: -95.55, z: -202, rot: -Math.PI / 2, rootY: 0.23, half: 2.25, where: "pangkalan gojek stadion" }
+    { x: -95.55, z: -202, rot: -Math.PI / 2, rootY: 0.23, half: 2.25, where: "pangkalan gojek stadion" },
+    { x: -45, z: -405.5, rot: Math.PI, rootY: 0.1, half: 0.95, where: "kampus UKSW" },
+    { x: 41, z: -452, rot: -Math.PI / 2, rootY: 0.1, half: 0.95, where: "kampus UKSW" },
+    { x: -25, z: -497, rot: 0, rootY: 0.1, half: 0.95, where: "kampus UKSW" }
   ]);
   /* Titik rute antar adalah titik LAJUR KIRI jalan yang sebenarnya
      (geser 2,7 m dari garis tengah ruas di atas), keluar-masuk
@@ -4029,10 +4083,10 @@
           g.fillStyle = hash(i, 31) < 0.5 ? "#a9d18e" : "#d8efc4";
           g.fillRect(hash(i, 32) * 256, hash(i, 33) * 256, 4, 7);
         }
-      } else if (kind === "drygrass") { // rumput kering stadion: cokelat-hijau belang
-        g.fillStyle = "#b9ac7d"; g.fillRect(0, 0, 256, 256);
+      } else if (kind === "drygrass") { // rumput lapangan stadion: hijau wajar, garis putih terbaca
+        g.fillStyle = "#7fb85c"; g.fillRect(0, 0, 256, 256);
         for (i = 0; i < 46; i++) {
-          g.fillStyle = ["#a89a68", "#c6b98c", "#9aa06b", "#b3a06e"][i % 4];
+          g.fillStyle = ["#6da84e", "#93c96e", "#5f9c46", "#a8d184"][i % 4];
           g.globalAlpha = 0.5;
           g.beginPath();
           g.ellipse(hash(i, 51) * 256, hash(i, 52) * 256, 18 + hash(i, 53) * 42, 10 + hash(i, 54) * 24, hash(i, 55) * 3, 0, Math.PI * 2);
@@ -4040,7 +4094,7 @@
         }
         g.globalAlpha = 1;
         for (i = 0; i < 1300; i++) {
-          g.fillStyle = hash(i, 56) < 0.5 ? "#8f955f" : "#d3c491";
+          g.fillStyle = hash(i, 56) < 0.5 ? "#558c3e" : "#b7dd97";
           g.fillRect(hash(i, 57) * 256, hash(i, 58) * 256, 3, 6);
         }
       } else if (kind === "trackred") { // lintasan lari merah bata
@@ -4283,10 +4337,10 @@
        Jalan perpanjangan menyatu dengan ring aspal di simpang,
        tidak ada yang menyeberangi trotoar/rumput lapangan. */
     var ASPH = 0x4b5158;
-    var base = new THREE.Mesh(new THREE.PlaneGeometry(1020, 760),
+    var base = new THREE.Mesh(new THREE.PlaneGeometry(1150, 980),
       new THREE.MeshStandardMaterial({ color: 0xa9b795, roughness: 1 }));
     base.rotation.x = -Math.PI / 2;
-    base.position.set(0, -0.05, -80); // stadion barat laut sampai bundaran Tamansari timur laut
+    base.position.set(0, -0.05, -160); // UKSW utara sampai alun-alun selatan, bundaran timur
     base.userData.globalGround = true; // tanah dasar selalu tampil
     base.receiveShadow = true;
     g.add(base);
@@ -5424,11 +5478,11 @@
     // menimpa tulisan nama jalan di aspal
     var roadLabelPts = [[82.9,-8,15],[132,65.9,13],[-27,116,15],[-80.4,1,12],[-99,93,13],
       [-186,-112,13],[-152,-79,15],[-266,-222,13],[-117,-238,15],
-      [234,-95,15],[300,-203,13],[244,-290,13],[180,-255,14]];
+      [234,-95,15],[300,-203,13],[244,-290,13],[180,-255,14],[62,-321,14]];
     // pusat zebra cross: alun-alun selatan/timur + empat lengan
     // bundaran (tepat di garis tengah lengan, 15 m dari simpang ring)
     var zebraPts = [[-6,65.9],[82.9,13],[235,-174],[275.4,-207.9],
-      [240.8,-255.5],[202.3,-239.7]];
+      [240.8,-255.5],[202.3,-239.7],[4,-342]]; // + zebra depan gerbang UKSW
     var terminalPts = [];
     ROAD_SEGMENTS_RAW.forEach(function (seg, ri) {
       if (ROAD_CAPS[ri][0]) terminalPts.push(seg[0]);
@@ -5598,7 +5652,7 @@
         }
         return false;
       }
-      var drivewayPts = [[18,65.9],[-116,-202],[-266,-225],[-185,-113]];
+      var drivewayPts = [[18,65.9],[-116,-202],[-266,-225],[-185,-113],[-16,-349]]; // + mulut gerbang UKSW
       function markingSkip(x, z, nodeR, zebraR) {
         var i;
         for (i = 0; i < junctionPts.length; i++)
@@ -5751,8 +5805,8 @@
     // barat: x -365..130,6 | timur: x 129,4..365 (tumpang tindih
     // seam 1,2 m di Jl. Sukowati lurus), z sama -345..185, skala
     // kanvas sama +-7,06 px/m di kedua sisi seam
-    paintRoadNetwork(495.6, 530, -117.2, -70, 0.14, 3500, 3743, -7);
-    paintRoadNetwork(235.6, 530, 247.2, -70, 0.16, 1664, 3743, -8);
+    paintRoadNetwork(495.6, 615, -117.2, -122.5, 0.14, 3500, 4343, -7);
+    paintRoadNetwork(235.6, 615, 247.2, -122.5, 0.16, 1664, 4343, -8);
     g.add(roadLabel("Jl. Stadion", -186, -112, 0, 26));
     g.add(roadLabel("Jl. Tentara Pelajar", -152, -79, -0.16, 30));
     g.add(roadLabel("Jl. Osamaliki", -266, -222, Math.PI / 2, 26));
@@ -5761,6 +5815,7 @@
     g.add(roadLabel("Jl. Pemuda", 300, -203, -0.17, 26));
     g.add(roadLabel("Jl. Pattimura", 244, -290, Math.PI / 2, 26));
     g.add(roadLabel("Jl. Diponegoro", 180, -255, -0.58, 28));
+    g.add(roadLabel("Jl. Diponegoro", 62, -321, -0.42, 28)); // ruas depan UKSW
 
     /* ---- stadionnya: apron, lintasan, lapangan ---- */
     g.add(flatShape(capsulePts(50.5), 0.07, 0x9db384, null, 1, "grass"));
@@ -5779,19 +5834,33 @@
         ST.x + ST.rIn + 0.65 + ci2 * 1.25, 0.23, ST.z + 30.75);
       chk.castShadow = false;
     }
-    // garis lapangan sepak bola di rumput kering; tiap garis beda
-    // tinggi 7 mm (bukan 1,5 mm yang masih z-fighting dari jauh)
-    // supaya persilangan garis tidak sebidang/kedip
+    // garis lapangan sepak bola lengkap di rumput hijau; material
+    // putih tak-terpengaruh cahaya + lebar 0,5 m supaya garis tepi,
+    // garis tengah, dan kotak penalti terbaca dari kamera jauh,
+    // tiap garis beda tinggi 7 mm anti z-fighting/kedip
     var pitchLineIdx = 0;
+    var pitchLineMat = new THREE.MeshBasicMaterial({ color: 0xffffff,
+      polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
     function pitchLine(w, d, x, z) {
-      var m = cbox(g, w, 0.045, d, 0xf7f3e8, x, 0.225 + pitchLineIdx++ * 0.007, z);
-      m.castShadow = false;
+      var m = cbox(g, w, 0.05, d, 0xffffff, x, 0.235 + pitchLineIdx++ * 0.007, z);
+      m.material = pitchLineMat;
+      m.castShadow = false; m.receiveShadow = false;
+      m.renderOrder = 2;
       return m;
     }
-    pitchLine(0.35, 96, ST.x - 30, ST.z); pitchLine(0.35, 96, ST.x + 30, ST.z);
-    pitchLine(60, 0.35, ST.x, ST.z - 48); pitchLine(60, 0.35, ST.x, ST.z + 48);
-    pitchLine(60, 0.35, ST.x, ST.z);
-    var centerCircle = new THREE.Mesh(new THREE.RingGeometry(9.0, 9.35, 40),
+    function pitchSpot(x, z, r) {
+      var m = new THREE.Mesh(new THREE.CircleGeometry(r || 0.45, 20), pitchLineMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.30 + pitchLineIdx++ * 0.007, z);
+      m.renderOrder = 2;
+      g.add(m);
+      return m;
+    }
+    pitchLine(0.5, 96, ST.x - 30, ST.z); pitchLine(0.5, 96, ST.x + 30, ST.z);
+    pitchLine(60, 0.5, ST.x, ST.z - 48); pitchLine(60, 0.5, ST.x, ST.z + 48);
+    pitchLine(60, 0.5, ST.x, ST.z);
+    pitchSpot(ST.x, ST.z, 0.5); // titik tengah
+    var centerCircle = new THREE.Mesh(new THREE.RingGeometry(8.85, 9.35, 48),
       new THREE.MeshBasicMaterial({ color: 0xf7f3e8, polygonOffset: true,
         polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
     centerCircle.rotation.x = -Math.PI / 2;
@@ -5799,12 +5868,13 @@
     g.add(centerCircle);
     [-1, 1].forEach(function (side) {
       var gz = ST.z + side * 48, pz2 = gz - side * 14;
-      pitchLine(36, 0.35, ST.x, pz2);
-      pitchLine(0.35, 14, ST.x - 18, gz - side * 7);
-      pitchLine(0.35, 14, ST.x + 18, gz - side * 7);
-      pitchLine(16, 0.35, ST.x, gz - side * 5.5);
-      pitchLine(0.35, 5.5, ST.x - 8, gz - side * 2.75);
-      pitchLine(0.35, 5.5, ST.x + 8, gz - side * 2.75);
+      pitchLine(36, 0.5, ST.x, pz2);
+      pitchLine(0.5, 14, ST.x - 18, gz - side * 7);
+      pitchLine(0.5, 14, ST.x + 18, gz - side * 7);
+      pitchLine(16, 0.5, ST.x, gz - side * 5.5);
+      pitchLine(0.5, 5.5, ST.x - 8, gz - side * 2.75);
+      pitchLine(0.5, 5.5, ST.x + 8, gz - side * 2.75);
+      pitchSpot(ST.x, gz - side * 9, 0.4); // titik penalti
       // gawang lengkap: tiang & mistar tebal bergaris merah, rangka,
       // jaring belakang/samping/atas, papan skor di atas mistar
       var goal = new THREE.Group();
@@ -5871,6 +5941,13 @@
         new THREE.MeshBasicMaterial({ map: boardTex }));
       boardMesh.position.set(0, 4.45, -0.18);
       goal.add(boardMesh);
+      // sisi belakang papan yang sama juga menampilkan skor: dari
+      // belakang gawang tidak terbaca hitam kosong
+      var boardBack = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 1.6),
+        new THREE.MeshBasicMaterial({ map: boardTex }));
+      boardBack.position.set(0, 4.45, -0.46);
+      boardBack.rotation.y = Math.PI;
+      goal.add(boardBack);
       goalScoreBoards[side] = { canvas: boardCanvas, ctx: boardCanvas.getContext("2d"), tex: boardTex };
       g.add(goal);
       addCylSolid(ST.x - 3.66, gz, 0.32, 0, 2.6, false); // tiang gawang padat
@@ -7158,6 +7235,453 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     tree(192, -276, 1.1, false, 0.02);  // utara Jl. Diponegoro
     buildTreeInstances(); // daun & kayu pohon bundaran
 
+    /* ---- 6. UKSW KAMPUS DIPONEGORO (bangunan keempat) ----
+       Jalan dulu: Jl. Diponegoro diperpanjang dari lengan barat
+       laut Bundaran Tamansari menyusuri lengkung halus satu arah
+       sampai gerbang utama, kampus di sisi timur laut jalan
+       (cek Google Maps: lapangan hijau besar di tengah, jalan
+       internal melingkar, Balairung di barat lapangan, Gedung B
+       barat laut, Gedung E utara, Perpustakaan Notohamidjojo
+       timur laut, Gedung FEB selatan dekat gerbang). Bentuk dari
+       foto nyata: gerbang batu krem berkolom putih klasik +
+       pilar tengah berlogo, Balairung fasad kaca hijau kebiruan
+       berangka diagonal + pilar oranye + sayap batu beratap
+       genteng merah, perpustakaan dinding batu + atap overhang
+       lebar. Tidak ada objek di atas badan jalan Diponegoro. */
+    // lahan kampus hijau + jalan masuk gerbang (paving pejalan kaki,
+    // motor tetap terkunci di aspal Diponegoro)
+    g.add(flatShape(rectPoly([-152, -548, 96, -360]), 0.06, 0x7fae5e, null, 1, "grass"));
+    g.add(flatShape([[-24, -356], [-8, -356], [-8, -343.5], [-24, -345.5]], 0.16, 0xddd6c4, null, 0.95, "paving")); // apron gerbang menyeberangi trotoar sampai tepi aspal
+    g.add(flatShape(rectPoly([-24, -417, -8, -356]), 0.09, 0xd9c096, null, 0.95, "paving")); // jalan masuk utama
+    // zebra cross depan gerbang UKSW di aspal Diponegoro
+    for (var uzi = -2; uzi <= 2; uzi++) {
+      var uztripe = cbox(g, 0.95, 0.06, 5.0, 0xf2f0e6,
+        4 + uzi * 1.85, 0.175, -342 - uzi * 0.55);
+      uztripe.rotation.y = -0.42;
+      uztripe.castShadow = false;
+    }
+    // lapangan hijau tengah + jalan internal melingkar + garis lapangan
+    g.add(flatShape(rectPoly([-87, -494, 37, -410]), 0.08, 0xd9c096, rectPoly([-80, -487, 30, -417]), 0.95, "paving"));
+    g.add(flatShape(rectPoly([-80, -487, 30, -417]), 0.11, 0x63ac47, null, 1, "grass"));
+    g.add(flatShape(rectPoly([-74, -481, 24, -423]), 0.14, 0xf5eeda, rectPoly([-73.4, -480.4, 23.4, -423.6]), 0.95));
+    var ukCircle = new THREE.Mesh(new THREE.RingGeometry(8.6, 9.2, 36),
+      new THREE.MeshStandardMaterial({ color: 0xf5eeda, roughness: 0.95,
+        polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+    ukCircle.rotation.x = -Math.PI / 2;
+    ukCircle.position.set(UKSW.x, 0.14, UKSW.z);
+    ukCircle.receiveShadow = true;
+    g.add(ukCircle);
+    [-72, 22].forEach(function (gx) { // gawang kecil kedua ujung lapangan
+      var goal = new THREE.Group();
+      goal.position.set(gx, 0.11, UKSW.z);
+      [-3.4, 3.4].forEach(function (oz) {
+        cbox(goal, 0.28, 3.2, 0.28, 0xf4f1e6, 0, 1.6, oz);
+        addCylSolid(gx, UKSW.z + oz, 0.3, 0, 3.2, false);
+      });
+      cbox(goal, 0.28, 0.28, 7.1, 0xf4f1e6, 0, 3.2, 0);
+      g.add(goal);
+    });
+    // plaza + tiang bendera di selatan lapangan, ujung jalan masuk
+    var ukPlaza = new THREE.Mesh(new THREE.CircleGeometry(7.5, 30),
+      new THREE.MeshStandardMaterial({ color: 0xdcd4c0, roughness: 0.95,
+        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    ukPlaza.rotation.x = -Math.PI / 2;
+    ukPlaza.position.set(-16, 0.13, -404);
+    ukPlaza.receiveShadow = true;
+    g.add(ukPlaza);
+    cbox(g, 0.3, 11, 0.3, 0xf4f1e6, -16, 5.6, -404);
+    cbox(g, 2.6, 0.85, 0.12, 0xe23b2e, -14.55, 10.35, -404);
+    cbox(g, 2.6, 0.85, 0.12, 0xf4f1e6, -14.55, 9.5, -404);
+    addCylSolid(-16, -404, 0.4, 0, 11, false);
+
+    var ukStoneTex = stoneTexture("#d8c49a", "#b39b6e", "#efe0bc");
+    ukStoneTex.wrapS = ukStoneTex.wrapT = THREE.RepeatWrapping;
+    var ukStoneMat = new THREE.MeshStandardMaterial({ map: ukStoneTex, roughness: 0.95 });
+    function ukLogo(parent, x, y, z, r, rotY) {
+      var disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.22, 28),
+        new THREE.MeshStandardMaterial({ color: 0x1d3a6e, roughness: 0.55 }));
+      disc.rotation.x = Math.PI / 2;
+      disc.position.set(x, y, z);
+      disc.castShadow = true;
+      parent.add(disc);
+      var inner = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.68, r * 0.68, 0.26, 24),
+        new THREE.MeshStandardMaterial({ color: 0xb01e28, roughness: 0.55 }));
+      inner.rotation.x = Math.PI / 2;
+      inner.position.set(x, y, z + 0.03);
+      parent.add(inner);
+      var book = cbox(parent, r * 0.85, r * 0.62, 0.3, 0xf4f1e6, x, y - r * 0.08, z + 0.06);
+      book.castShadow = false;
+      return disc;
+    }
+    /* Gerbang utama Diponegoro dari foto nyata: dinding batu krem
+       bertekstur, kolom putih klasik di kedua sayap, pilar tengah
+       tinggi berlogo + tulisan UNIVERSITAS KRISTEN SATYA WACANA,
+       pergola di atas bukaan masuk, papan biru MASUK, lengkung
+       pejalan kaki di sayap kiri. Menghadap Jl. Diponegoro. */
+    var ukGate = new THREE.Group();
+    ukGate.position.set(UKSW.gateX, 0, UKSW.gateZ);
+    ukGate.rotation.y = -0.165; // sejajar tepi Diponegoro, muka ke jalan
+    g.add(ukGate);
+    function ukGateSolid(lx, lz, w, d, h) {
+      var c = Math.cos(-0.165), sn = Math.sin(-0.165);
+      addBoxSolid(UKSW.gateX + lx * c + lz * sn, UKSW.gateZ - lx * sn + lz * c,
+        w, d, 0, h, -0.165, false);
+    }
+    function ukWall(cx, w, h) {
+      var wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1.6), ukStoneMat);
+      wall.position.set(cx, h / 2, 0);
+      wall.castShadow = true; wall.receiveShadow = true;
+      ukGate.add(wall);
+      cbox(ukGate, w + 0.5, 0.55, 2.1, 0xe8dcc0, cx, h + 0.27, 0); // lis atas
+      ukGateSolid(cx, 0, w, 1.9, h);
+    }
+    ukWall(-14.5, 13, 7.2);   // sayap kiri
+    ukWall(15.5, 11, 7.2);    // sayap kanan
+    // pilar tengah tinggi berlogo di antara bukaan masuk & keluar
+    var ukPylon = new THREE.Mesh(new THREE.BoxGeometry(6.4, 10.2, 2.6), ukStoneMat);
+    ukPylon.position.set(7, 5.1, 0.3);
+    ukPylon.castShadow = true; ukPylon.receiveShadow = true;
+    ukGate.add(ukPylon);
+    cbox(ukGate, 7.0, 0.6, 3.1, 0xe8dcc0, 7, 10.5, 0.3);
+    ukGateSolid(7, 0.3, 6.7, 2.9, 10.2);
+    ukLogo(ukGate, 7, 8.6, 1.75, 1.55);
+    var ukGateText = textPlate("UNIVERSITAS KRISTEN\nSATYA WACANA", 6.0, 1.9, "#d8c49a", "#3a2c18", 52);
+    ukGateText.position.set(7, 5.9, 1.72);
+    ukGate.add(ukGateText);
+    var ukGateText2 = textPlate("KAMPUS INDONESIA", 4.6, 0.85, "#d8c49a", "#3a2c18", 58);
+    ukGateText2.position.set(7, 3.6, 1.72);
+    ukGate.add(ukGateText2);
+    // kolom putih klasik menempel muka dinding kedua sayap
+    [-20, -16.5, -13, 12.5, 16, 19.5].forEach(function (cx) {
+      var col = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.58, 7.6, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf6f1e2, roughness: 0.7 }));
+      col.position.set(cx, 3.8, 1.25);
+      col.castShadow = true;
+      ukGate.add(col);
+      cbox(ukGate, 1.45, 0.55, 1.45, 0xf6f1e2, cx, 7.85, 1.25); // kapital
+      cbox(ukGate, 1.35, 0.5, 1.35, 0xe8dcc0, cx, 0.25, 1.25);
+      ukGateSolid(cx, 1.25, 1.2, 1.2, 7.6);
+    });
+    // pergola rangka di atas bukaan masuk (bebas di atas jalan masuk)
+    for (var upi = 0; upi < 7; upi++)
+      cbox(ukGate, 0.22, 0.22, 4.6, 0x8b979c, -7.5 + upi * 1.9, 7.5, 0);
+    cbox(ukGate, 12.6, 0.3, 0.3, 0x8b979c, -1.8, 7.62, 2.25);
+    cbox(ukGate, 12.6, 0.3, 0.3, 0x8b979c, -1.8, 7.62, -2.25);
+    // lengkung pejalan kaki sayap kiri + papan MASUK biru
+    cbox(ukGate, 2.6, 4.4, 0.35, 0x2e3a40, -10.5, 2.2, 0.85);
+    var ukMasuk = textPlate("MASUK\nIN", 1.9, 1.5, "#175a9e", "#ffffff", 72);
+    ukMasuk.position.set(-17.8, 3.4, 1.05);
+    ukGate.add(ukMasuk);
+    signBoard("UKSW\nKAMPUS DIPONEGORO", 4, -368, -0.165, 7.5, "#1d3a6e", "#ffffff", 0.06);
+
+    /* Gedung fakultas gaya kotak: dinding krem, pita jendela gelap
+       tiap lantai, kolom muka, kanopi pintu + tangga, atap genteng
+       merah miring dua sisi, papan nama gedung di muka. */
+    function ukBuilding(cx, cz, w, d, h, floors, rotY, label, wallColor, roofColor) {
+      var b = new THREE.Group();
+      b.position.set(cx, 0, cz);
+      b.rotation.y = rotY;
+      g.add(b);
+      cbox(b, w, h, d, wallColor, 0, h / 2, 0);
+      cbox(b, w + 0.7, 0.9, d + 0.7, 0x8a6a4a, 0, 0.45, 0); // lis bawah batu
+      for (var fl = 0; fl < floors; fl++) {
+        var fy = 2.6 + fl * ((h - 2.2) / floors);
+        var nWin = Math.max(3, Math.floor(w / 5.2));
+        for (var wi = 0; wi < nWin; wi++) {
+          var wx = -w / 2 + (wi + 0.5) * (w / nWin);
+          if (fl === 0 && Math.abs(wx) < 3.4) continue; // pintu tengah
+          cbox(b, 2.7, 1.9, 0.32, 0x2e4a56, wx, fy, d / 2 + 0.08);
+          cbox(b, 2.7, 1.9, 0.32, 0x2e4a56, wx, fy, -d / 2 - 0.08);
+          cbox(b, 3.0, 0.28, 0.4, 0xf4f1e6, wx, fy + 1.08, d / 2 + 0.08);
+        }
+        cbox(b, w + 0.35, 0.32, d + 0.35, 0xe8dcc0, 0, fy + 1.55, 0); // pita lantai
+      }
+      // kolom muka + kanopi pintu + tangga masuk (bisa diinjak)
+      [-w / 2 + 1.2, -3.6, 3.6, w / 2 - 1.2].forEach(function (px) {
+        cbox(b, 0.85, h, 0.85, 0xf6f1e2, px, h / 2, d / 2 + 0.55);
+      });
+      cbox(b, 4.6, 3.6, 0.4, 0x3a2c1c, 0, 1.8, d / 2 + 0.1); // pintu
+      cbox(b, 9.5, 0.45, 4.2, 0xf4f1e6, 0, 4.35, d / 2 + 1.9); // kanopi
+      [-4.2, 4.2].forEach(function (px) {
+        cbox(b, 0.6, 4.35, 0.6, 0xe07b24, px, 2.17, d / 2 + 3.6);
+      });
+      for (var st = 0; st < 3; st++)
+        cbox(b, 7.5 - st * 0.9, 0.32, 1.0, 0xdcd4c0, 0, 0.16 + st * 0.3, d / 2 + 3.3 - st * 0.85);
+      // atap genteng miring dua sisi + bubungan
+      var roofH = Math.min(4.6, d * 0.24);
+      [-1, 1].forEach(function (side) {
+        var slope = cbox(b, w + 2.4, 0.42, d / 2 + 2.6, roofColor,
+          0, h + roofH / 2 + 0.35, side * (d / 4 + 0.55));
+        slope.rotation.x = side * Math.atan2(roofH, d / 2 + 1.6);
+      });
+      cbox(b, w + 2.4, 0.55, 1.1, roofColor, 0, h + roofH + 0.5, 0);
+      var plate = textPlate(label, Math.min(17, w * 0.52), 2.1, "#1d3a6e", "#ffffff", 62);
+      plate.position.set(0, h - 1.15, d / 2 + 0.75);
+      b.add(plate);
+      addBoxSolid(cx, cz, w + 0.8, d + 1.6, 0, h, rotY, false); // gedung padat
+      return b;
+    }
+    ukBuilding(-25, -512, 64, 20, 13, 4, 0, "GEDUNG E", 0xf2e8d2, 0xa8432e);
+    ukBuilding(-98, -510, 42, 18, 11, 3, 0, "GEDUNG B", 0xefe3c8, 0x9c4a30);
+    ukBuilding(28, -392, 44, 20, 12, 4, Math.PI, "GEDUNG FEB", 0xf2e8d2, 0xa8432e);
+
+    /* Balairung Universitas (BU-UKSW) barat lapangan dari foto
+       nyata: fasad kaca hijau kebiruan dua lantai berangka
+       diagonal + lis putih, dinding bawah krem bertulis BALAIRUNG
+       + logo, pilar oranye + kanopi pintu, sayap batu alam
+       beratap genteng merah, tangga lebar di muka menghadap
+       lapangan (timur). */
+    var bal = new THREE.Group();
+    bal.position.set(-112, 0, -452);
+    bal.rotation.y = Math.PI / 2; // muka (+z lokal) menghadap timur/lapangan
+    g.add(bal);
+    cbox(bal, 38, 4.6, 20, 0xf2ead6, 0, 2.3, 0);                    // lantai bawah krem
+    var balGlass = cbox(bal, 38, 6.2, 20.6, 0x3fa8a0, 0, 7.7, 0.3, // fasad kaca hijau kebiruan
+      { roughness: 0.22, metalness: 0.35, emissive: 0x14504c, emissiveIntensity: 0.35 });
+    cbox(bal, 40, 1.1, 22.4, 0xf6f6f2, 0, 11.35, 0.3);              // lis atap putih
+    cbox(bal, 38.6, 0.5, 21.2, 0xd8d8d2, 0, 4.85, 0.3);
+    for (var bmi = -4; bmi <= 4; bmi++) {                            // rangka tegak + diagonal kaca
+      cbox(bal, 0.42, 6.2, 0.42, 0x1d6e66, bmi * 4.2, 7.7, 10.75);
+      if (bmi < 4) {
+        var diag = cbox(bal, 0.3, 6.9, 0.3, 0x2a8a80, bmi * 4.2 + 2.1, 7.7, 10.72);
+        diag.rotation.z = bmi % 2 ? 0.55 : -0.55;
+      }
+    }
+    cbox(bal, 38, 0.35, 0.35, 0x1d6e66, 0, 7.7, 10.78);              // rel tengah kaca
+    var balText = textPlate("BALAIRUNG", 13, 2.0, "#f2ead6", "#3a2c18", 84);
+    balText.position.set(8, 3.3, 10.25);
+    bal.add(balText);
+    ukLogo(bal, 8, 1.35, 10.3, 1.05);
+    // pilar oranye + kanopi pintu masuk + tangga lebar
+    [-11.5, -3.5].forEach(function (px) {
+      cbox(bal, 2.2, 6.4, 2.2, 0xe07b24, px, 3.2, 12.2);
+    });
+    cbox(bal, 15, 0.5, 7.5, 0xf6f6f2, -7.5, 6.65, 13.4);              // kanopi putih
+    cbox(bal, 4.8, 3.8, 0.4, 0x2e3a40, -7.5, 1.9, 10.15);             // pintu kaca
+    for (var bst = 0; bst < 3; bst++)
+      cbox(bal, 20 - bst * 1.6, 0.34, 1.15, 0xe8dcc0, -2, 0.17 + bst * 0.32, 15.6 - bst * 1.0);
+    addBoxSolid(-112, -452, 39, 21.5, 0, 11, Math.PI / 2, false);   // balairung padat
+    // sayap batu alam beratap genteng merah di ujung selatan
+    var balWing = new THREE.Mesh(new THREE.BoxGeometry(13, 7.5, 19), ukStoneMat);
+    balWing.position.set(25.5, 3.75, 0);
+    balWing.castShadow = true; balWing.receiveShadow = true;
+    bal.add(balWing);
+    [-1, 1].forEach(function (side) {
+      var wslope = cbox(bal, 15, 0.45, 11.5, 0x9c3d28, 25.5, 9.3, side * 4.6);
+      wslope.rotation.x = side * 0.42;
+    });
+    cbox(bal, 15, 0.55, 1.2, 0x8a3524, 25.5, 11.15, 0);
+    addBoxSolid(-112, -477.5, 13.5, 20, 0, 8, Math.PI / 2, false);
+
+    /* Perpustakaan Notohamidjojo timur laut dari foto nyata:
+       gedung tinggi dinding batu, atap overhang lebar berlis
+       putih, pita jendela, kanopi pintu + tangga, tulisan nama
+       di dinding muka menghadap barat ke lapangan. */
+    var lib = new THREE.Group();
+    lib.position.set(58, 0, -498);
+    lib.rotation.y = -Math.PI / 2; // muka menghadap barat
+    g.add(lib);
+    var libBody = new THREE.Mesh(new THREE.BoxGeometry(32, 22, 24), ukStoneMat);
+    libBody.position.y = 11;
+    libBody.castShadow = true; libBody.receiveShadow = true;
+    lib.add(libBody);
+    for (var lfl = 0; lfl < 6; lfl++) {
+      var lfy = 3.4 + lfl * 3.3;
+      for (var lwi = -2; lwi <= 2; lwi++) {
+        if (lfl === 0 && lwi === 0) continue;
+        cbox(lib, 4.4, 2.1, 0.35, 0x2e4a56, lwi * 6.1, lfy, 12.1);
+        cbox(lib, 4.4, 2.1, 0.35, 0x2e4a56, lwi * 6.1, lfy, -12.1);
+      }
+      cbox(lib, 32.5, 0.35, 24.5, 0xe8dcc0, 0, lfy + 1.45, 0);
+    }
+    cbox(lib, 37, 1.0, 29, 0xf6f1e2, 0, 22.7, 0);                    // atap overhang lebar
+    cbox(lib, 35, 0.6, 27, 0x8a6a4a, 0, 22.05, 0);
+    [-14.5, 14.5].forEach(function (px) {                            // kolom sudut putih
+      cbox(lib, 1.5, 22, 1.5, 0xf6f1e2, px, 11, 11.6);
+    });
+    cbox(lib, 13, 0.5, 6.5, 0xf6f1e2, 0, 5.1, 14.6);                 // kanopi pintu
+    [-5.6, 5.6].forEach(function (px) {
+      cbox(lib, 0.85, 5.1, 0.85, 0x46545a, px, 2.55, 17.2);
+    });
+    cbox(lib, 5.2, 4.0, 0.4, 0x2e3a40, 0, 2.0, 12.15);
+    for (var lst = 0; lst < 3; lst++)
+      cbox(lib, 9 - lst, 0.34, 1.1, 0xdcd4c0, 0, 0.17 + lst * 0.32, 16.4 - lst * 0.95);
+    var libText = textPlate("PERPUSTAKAAN UKSW\nNOTOHAMIDJOJO", 17, 2.6, "#d8c49a", "#3a2c18", 56);
+    libText.position.set(0, 19.6, 12.45);
+    lib.add(libText);
+    addBoxSolid(58, -498, 33, 25.5, 0, 22, Math.PI / 2, false);     // perpustakaan padat
+
+    // bangku kampus (terdaftar di BENCHES, aksi Duduk selalu ada)
+    [[-45, -405.5, Math.PI], [41, -452, -Math.PI / 2], [-25, -497, 0]].forEach(function (bp3) {
+      var bench3 = new THREE.Group();
+      bench3.position.set(bp3[0], 0.1, bp3[1]);
+      bench3.rotation.y = bp3[2];
+      cbox(bench3, 3.0, 0.22, 0.85, 0x7a5230, 0, 0.65, 0);
+      cbox(bench3, 3.0, 0.75, 0.2, 0x8a5f36, 0, 1.15, -0.36);
+      cbox(bench3, 0.28, 0.65, 0.75, 0x46545a, -1.2, 0.32, 0);
+      cbox(bench3, 0.28, 0.65, 0.75, 0x46545a, 1.2, 0.32, 0);
+      g.add(bench3);
+      addBoxSolid(bp3[0], bp3[1], 3.05, 1.0, 0, 1.05, bp3[2], false);
+    });
+    // lampu taman kampus di rumput tepi jalan internal
+    [[-90, -413], [40, -413], [40, -491], [-90, -491], [-30, -380], [-2, -380]].forEach(function (lp) {
+      var lamp3 = new THREE.Group();
+      lamp3.position.set(lp[0], 0.06, lp[1]);
+      cbox(lamp3, 0.95, 0.5, 0.95, 0x46545a, 0, 0.25, 0);
+      cbox(lamp3, 0.46, 3.6, 0.46, 0x2e3a40, 0, 2.05, 0);
+      cbox(lamp3, 0.68, 0.62, 0.68, 0xffe9a8, 0, 4.12, 0,
+        { emissive: 0xcc9a2e, emissiveIntensity: 0.55 });
+      cbox(lamp3, 1.0, 0.22, 1.0, 0x2e3a40, 0, 4.54, 0);
+      g.add(lamp3);
+      addCylSolid(lp[0], lp[1], 0.34, 0, 4.1, false);
+    });
+    // pohon kampus rapat di rumput: tepi lapangan, jalan masuk,
+    // depan perpustakaan & balairung (tree() menolak dekat jalan raya)
+    [[-94, -425, 1.15], [-94, -480, 1.05], [-60, -402, 1.1], [0, -404, 1.0],
+     [44, -430, 1.15], [44, -474, 1.05], [-52, -498, 1.1], [2, -498, 1.0],
+     [-30, -392, 1.05], [-30, -372, 0.95], [58, -402, 1.1], [-128, -420, 1.15],
+     [-128, -492, 1.05], [-70, -528, 1.1], [30, -528, 1.0], [82, -470, 1.1],
+     [82, -428, 1.0], [-140, -452, 1.15], [14, -372, 0.95], [-44, -372, 0.95]
+    ].forEach(function (tp3, idx3) {
+      tree(tp3[0], tp3[1], tp3[2], idx3 % 6 === 3, 0.06);
+    });
+    buildTreeInstances(); // daun & kayu pohon kampus
+
+    /* NPC kampus UKSW: satpam gerbang, mahasiswa berkeliling
+       jalan internal lapangan, dosen di plaza balairung,
+       pustakawan di depan perpustakaan, dosen FEB. */
+    makeNpc({ name: "Pak Budi", role: "Satpam Gerbang UKSW", ai: "campusstand",
+      bubble: "Selamat datang di UKSW Kampus Diponegoro!",
+      originReply: "Saya asli Salatiga, Jawa Tengah. Sudah lama jaga gerbang UKSW ini.",
+      reply: "Halo! Selamat datang di UKSW. Balairung di barat lapangan, ya.",
+      x: -4, z: -366, rot: Math.PI + 0.3,
+      skin: "#c98a5a", skinHex: 0xc98a5a, hair: 0x1b130c, face: { mustache: true },
+      hat: "cap", hatColor: 0x1d3a6e,
+      cloth: ["uniform", "#1d3a6e", "#12264a", "#ffc93c"],
+      pants: ["plain", "#20262a", "#20262a", "#20262a"], shoes: 0x20262a });
+    makeNpc({ name: "Sari", role: "Mahasiswa UKSW · Salatiga", ai: "campuswalk",
+      originReply: "Aku dari Salatiga, Jawa Tengah. Dekat saja, kuliah di UKSW tinggal jalan kaki!",
+      wps: [[-83, -413], [33, -413], [33, -490], [-83, -490]],
+      reply: "Halo! Lagi jalan ke Balairung, nih. Kampusnya adem, ya!",
+      x: -60, z: -413, rot: Math.PI / 2, scale: 0.96,
+      skin: "#e8b088", skinHex: 0xe8b088, hair: 0x2b2118, face: { lashes: true },
+      hat: "hijab", hatColor: 0x2e8fb8, skirt: true,
+      cloth: ["floral", "#e3f0f6", "#7fb8d8", "#2e8fb8"],
+      pants: ["batik", "#5c3318", "#7c4522", "#3d200e"], shoes: 0xf4f1e6 });
+    makeNpc({ name: "Rizky", role: "Mahasiswa UKSW · Bandung", ai: "campuswalk", wp: 2,
+      originReply: "Aku orang Sunda dari Bandung, Jawa Barat. Merantau kuliah ke UKSW Salatiga.",
+      wps: [[33, -490], [-83, -490], [-83, -413], [33, -413]],
+      reply: "Halo! Habis kuliah di Gedung E, mau ke perpustakaan.",
+      x: 10, z: -490, rot: -Math.PI / 2,
+      skin: "#d99a68", skinHex: 0xd99a68, hair: 0x1b130c, face: {},
+      hat: "backcap", hatColor: 0x1d3a6e,
+      cloth: ["stripe", "#1d3a6e", "#ffffff", "#e23b2e"],
+      pants: ["plain", "#46545a", "#46545a", "#46545a"], shoes: 0x2e3a40 });
+    makeNpc({ name: "Dr. Maya", role: "Dosen UKSW", ai: "campusstand",
+      bubble: "Balairung ini tempat wisuda UKSW, lho.",
+      originReply: "Saya dari Yogyakarta. Mengajar di UKSW, kampus Indonesia mini ini.",
+      reply: "Halo! Saya baru selesai mengajar. Silakan keliling kampus.",
+      x: -93, z: -445, rot: Math.PI / 2, scale: 0.97,
+      skin: "#e8b088", skinHex: 0xe8b088, hair: 0x3a2618, face: { lashes: true, lipstick: true },
+      hat: "none",
+      cloth: ["uniform", "#7c2d4e", "#5c1f3a", "#f6e3ec"], skirt: true,
+      pants: ["plain", "#3a2c3a", "#3a2c3a", "#3a2c3a"], shoes: 0x2b2118 });
+    makeNpc({ name: "Bu Ratna", role: "Pustakawan Notohamidjojo", ai: "campusstand",
+      bubble: "Perpustakaan Notohamidjojo buka sampai malam.",
+      originReply: "Saya dari Semarang, Jawa Tengah. Kerja di Perpustakaan Notohamidjojo UKSW.",
+      reply: "Halo! Mau cari buku apa? Koleksinya lengkap di dalam.",
+      x: 38, z: -498, rot: -Math.PI / 2, scale: 0.96,
+      skin: "#d99a68", skinHex: 0xd99a68, hair: 0x2b2118, face: { lashes: true },
+      hat: "hijab", hatColor: 0x2e5c1a, skirt: true,
+      cloth: ["floral", "#e6f2df", "#9cc48a", "#2e5c1a"],
+      pants: ["batik", "#5c3318", "#7c4522", "#3d200e"], shoes: 0x7c2d1e });
+    makeNpc({ name: "Pak Anton", role: "Dosen FEB UKSW", ai: "campusstand",
+      bubble: "Gedung FEB di selatan lapangan, dekat gerbang.",
+      originReply: "Saya dari Surabaya, Jawa Timur. Dosen di FEB UKSW.",
+      reply: "Halo! FEB UKSW salah satu fakultas tertua di sini.",
+      x: 28, z: -408, rot: Math.PI,
+      skin: "#c98a5a", skinHex: 0xc98a5a, hair: 0x3a2c20, face: { mustache: true },
+      hat: "none",
+      cloth: ["uniform", "#46545a", "#2e3a40", "#ffffff"],
+      pants: ["plain", "#20262a", "#20262a", "#20262a"], shoes: 0x2b2118 });
+
+    /* Mahasiswa UKSW dari berbagai suku & provinsi — julukan
+       Kampus Indonesia Mini: Batak, Manado, Papua, Dayak, Bali,
+       NTT, Maluku, Aceh. Nama & asal jelas di label, pakaian
+       dibedakan warna wajar tanpa stereotip berlebihan. */
+    makeNpc({ name: "Togar", role: "Mahasiswa UKSW · Medan", ai: "campuswalk", wp: 1,
+      wps: [[33, -413], [33, -490], [-83, -490], [-83, -413]],
+      originReply: "Aku orang Batak dari Medan, Sumatra Utara. Jauh-jauh kuliah di UKSW Salatiga!",
+      reply: "Halo! Horas! Aku Togar dari Medan.",
+      x: 33, z: -450, rot: Math.PI,
+      skin: "#c98a5a", skinHex: 0xc98a5a, hair: 0x1b130c, face: {},
+      hat: "none",
+      cloth: ["stripe", "#aa1f26", "#ffffff", "#1b130c"],
+      pants: ["plain", "#2e3a40", "#2e3a40", "#2e3a40"], shoes: 0xf4f1e6 });
+    makeNpc({ name: "Grace", role: "Mahasiswa UKSW · Manado", ai: "campusstand",
+      bubble: "UKSW memang Indonesia mini, temanku dari mana-mana!",
+      originReply: "Aku dari Manado, Sulawesi Utara. Senang kuliah di UKSW, banyak teman sedaerah lain.",
+      reply: "Halo! Aku Grace dari Manado.",
+      x: -8, z: -400, rot: Math.PI, scale: 0.96,
+      skin: "#f2c094", skinHex: 0xf2c094, hair: 0x241a12, face: { lashes: true },
+      hat: "headband", hatColor: 0xe23b2e, skirt: true,
+      cloth: ["floral", "#fdeef4", "#f2a8c4", "#c22e4a"],
+      pants: ["plain", "#7c2d4e", "#7c2d4e", "#7c2d4e"], shoes: 0xf4f1e6 });
+    makeNpc({ name: "Yohanis", role: "Mahasiswa UKSW · Jayapura", ai: "campuswalk", wp: 3,
+      wps: [[-83, -490], [-83, -413], [33, -413], [33, -490]],
+      originReply: "Saya dari Jayapura, Papua. Kuliah di UKSW Salatiga, dinginnya beda sekali!",
+      reply: "Halo! Saya Yohanis dari Papua.",
+      x: -83, z: -452, rot: 0,
+      skin: "#8a5a3a", skinHex: 0x8a5a3a, hair: 0x14100c, face: {},
+      hat: "backcap", hatColor: 0xffc93c,
+      cloth: ["stripe", "#2e8f6e", "#ffffff", "#ffc93c"],
+      pants: ["plain", "#20262a", "#20262a", "#20262a"], shoes: 0xe23b2e });
+    makeNpc({ name: "Bima", role: "Mahasiswa UKSW · Palangkaraya", ai: "campusstand",
+      bubble: "Lapangan kampusnya luas, enak buat santai sore.",
+      originReply: "Aku orang Dayak dari Palangkaraya, Kalimantan Tengah. Kuliah di UKSW.",
+      reply: "Halo! Aku Bima dari Kalimantan.",
+      x: 44, z: -445, rot: -Math.PI / 2,
+      skin: "#d99a68", skinHex: 0xd99a68, hair: 0x1b130c, face: {},
+      hat: "none",
+      cloth: ["stripe", "#e07b24", "#ffffff", "#7c2d1e"],
+      pants: ["plain", "#46545a", "#46545a", "#46545a"], shoes: 0x2e3a40 });
+    makeNpc({ name: "Ayu", role: "Mahasiswa UKSW · Denpasar", ai: "campuswalk", wp: 2,
+      wps: [[33, -490], [-83, -490], [-83, -413], [33, -413]],
+      originReply: "Aku dari Denpasar, Bali. Kuliah di UKSW Salatiga, kotanya sejuk dan tenang.",
+      reply: "Halo! Aku Ayu dari Bali.",
+      x: -30, z: -490, rot: -Math.PI / 2, scale: 0.95,
+      skin: "#e8b088", skinHex: 0xe8b088, hair: 0x241a12, face: { lashes: true },
+      hat: "headband", hatColor: 0xffc93c, skirt: true,
+      cloth: ["floral", "#fdf0e0", "#f2b705", "#e07b24"],
+      pants: ["batik", "#7c2d1e", "#9c4a30", "#5c3318"], shoes: 0xf4f1e6 });
+    makeNpc({ name: "Yusuf", role: "Mahasiswa UKSW · Kupang", ai: "campusstand",
+      bubble: "Baru selesai kelas di Gedung FEB, nih.",
+      originReply: "Beta dari Kupang, Nusa Tenggara Timur. Kuliah di UKSW Salatiga.",
+      reply: "Halo! Beta Yusuf dari Kupang.",
+      x: 14, z: -408, rot: Math.PI,
+      skin: "#a86a42", skinHex: 0xa86a42, hair: 0x14100c, face: {},
+      hat: "cap", hatColor: 0x2e5c1a,
+      cloth: ["stripe", "#2e5aa8", "#ffffff", "#ffc93c"],
+      pants: ["plain", "#20262a", "#20262a", "#20262a"], shoes: 0xf4f1e6 });
+    makeNpc({ name: "Mery", role: "Mahasiswa UKSW · Ambon", ai: "campusstand",
+      bubble: "Sore-sore duduk dekat lapangan memang paling enak.",
+      originReply: "Beta dari Ambon, Maluku. Merantau kuliah di UKSW, kampus Indonesia mini.",
+      reply: "Halo! Beta Mery dari Ambon.",
+      x: -48, z: -498, rot: 0, scale: 0.96,
+      skin: "#b57a4e", skinHex: 0xb57a4e, hair: 0x1b130c, face: { lashes: true },
+      hat: "none", skirt: true,
+      cloth: ["floral", "#e6f2df", "#9cc48a", "#2e8f6e"],
+      pants: ["plain", "#2e5c1a", "#2e5c1a", "#2e5c1a"], shoes: 0xf4f1e6 });
+    makeNpc({ name: "Cut Nadia", role: "Mahasiswa UKSW · Banda Aceh", ai: "campusstand",
+      bubble: "Baru masuk gerbang, mau ke perpustakaan.",
+      originReply: "Saya dari Banda Aceh, Aceh. Kuliah di UKSW Salatiga, jauh dari rumah tapi betah.",
+      reply: "Halo! Saya Cut Nadia dari Aceh.",
+      x: -21, z: -388, rot: Math.PI, scale: 0.96,
+      skin: "#e8b088", skinHex: 0xe8b088, hair: 0x2b2118, face: { lashes: true },
+      hat: "hijab", hatColor: 0x7c2d4e, skirt: true,
+      cloth: ["floral", "#f6e3ec", "#d88bb0", "#7c2d4e"],
+      pants: ["batik", "#5c3318", "#7c4522", "#3d200e"], shoes: 0x7c2d4e });
+
     makeNpc({ name: "Pak Wiryo", role: "Penjaga Monumen", ai: "patrol",
       desc: "Berpatroli mengelilingi Monumen Pahlawan dan menyapa pengunjung.",
       accent: "#5a7247", reply: "Halo juga! Selamat datang di alun-alun.",
@@ -7557,11 +8081,12 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
        dalam 95 m dari fokus (di updateNpcLabels)
      - pengecualian hanya tampilan Dari Atas mode Tonton
        (camDist > 330): semua kawasan memang diminta terlihat */
-  var ZONE_CENTERS = { alun: [0, 0], stadion: null, tugu: null };
+  var ZONE_CENTERS = { alun: [0, 0], stadion: null, tugu: null, uksw: null };
   function buildZoneDetail(g) {
-    zoneDetail = { alun: [], stadion: [], tugu: [] };
+    zoneDetail = { alun: [], stadion: [], tugu: [], uksw: [] };
     ZONE_CENTERS.stadion = [ST.x, ST.z];
     ZONE_CENTERS.tugu = [TUGU.x, TUGU.z];
+    ZONE_CENTERS.uksw = [UKSW.x, UKSW.z];
     // WAJIB sebelum klasifikasi: grup bergeser (tugu di 235,-215,
     // lampu, bangku) matrixWorld-nya masih identitas sebelum render
     // pertama, jadi tanpa ini detailnya tercatat di titik asal (0,0)
@@ -7618,16 +8143,21 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
        boleh hilang/muncul di tepi. Histeresis 34 m di semua ambang
        dan jarak diukur ke tepi mesh (d - radius tapak). */
     var viewR = clamp(camDist * 1.45, 228, 980);
-    ["alun", "stadion", "tugu"].forEach(function (zone) {
+    // jaminan kawasan lokal: player/kamera sudah di dalam kawasan
+    // (mis. di tengah lapangan stadion) -> SELURUH detail kawasan
+    // itu tampil utuh, tidak ada lapangan/garis/papan yang disembunyikan
+    var ZONE_LOCAL_R = { alun: 125, stadion: 105, tugu: 95, uksw: 130 };
+    ["alun", "stadion", "tugu", "uksw"].forEach(function (zone) {
       var c = ZONE_CENTERS[zone] || [0, 0];
       var zoneDist = Math.hypot(focusX - c[0], focusZ - c[1]);
-      zoneShown[zone] = overview ||
+      var local = zoneDist < (ZONE_LOCAL_R[zone] || 100);
+      zoneShown[zone] = overview || local ||
         (zoneShown[zone] ? zoneDist < viewR + 34 : zoneDist < viewR);
       zoneDetail[zone].forEach(function (obj) {
         var oc = obj.userData.zoneCenter || c;
         var d = Math.hypot(focusX - oc[0], focusZ - oc[1]) -
           (obj.userData.zoneRadius || 0);
-        var show = overview ||
+        var show = overview || local ||
           (obj.userData.zoneVisible ? d < viewR + 34 : d < viewR);
         obj.userData.zoneVisible = show;
         if (obj.visible !== show) obj.visible = show;
@@ -8007,6 +8537,22 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         if (selectedNpc && mode === "main" &&
             Math.hypot(selectedNpc.x - npc.x, selectedNpc.z - npc.z) < 16) {
           setBubble(npc, "Jenderal Sudirman, panglima besar kita!", 3);
+        }
+      }
+    } else if (ai.mode === "campuswalk") {
+      // mahasiswa berkeliling jalan internal lapangan UKSW
+      var wps = npc.cfg.wps;
+      var wp = wps[ai.wp % wps.length];
+      if (moveToward(npc, wp[0], wp[1], 2.7, dt, "walk")) ai.wp++;
+    } else if (ai.mode === "campusstand") {
+      // satpam/dosen/pustakawan berjaga di titiknya, sesekali melambai
+      npc.anim = (t % 12) > 10.4 ? "wave" : "idle";
+      turnToward(npc, (npc.cfg.rot || 0) + Math.sin(t * 0.28) * 0.18, dt);
+      if (ai.t <= 0) {
+        ai.t = 15 + Math.random() * 6;
+        if (selectedNpc && mode === "main" && npc.cfg.bubble &&
+            Math.hypot(selectedNpc.x - npc.x, selectedNpc.z - npc.z) < 16) {
+          setBubble(npc, npc.cfg.bubble, 3);
         }
       }
     } else if (ai.mode === "music") {
@@ -8475,6 +9021,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     if (x >= -257.5 && x <= -248.4 && z >= -262 && z <= -188) return "stadion"; // parkir barat tribun
     if (x >= -143 && x <= -128.5 && z >= -333.5 && z <= -306.5) return "stadion"; // bangunan atap biru timur laut
     if (pointInPoly(x, z, FIELD)) return "alun";
+    if (x >= -152 && x <= 96 && z >= -548 && z <= -362) return "kampus"; // lahan UKSW Diponegoro
     return "jalan";
   }
   function updateContextActions() {
@@ -9696,7 +10243,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         ". Pengemudi menyusuri jalan di lajur kiri.";
     [["alun", "btn-gojek-alun", "Alun-alun Pancasila"],
      ["stadion", "btn-gojek-stadion", "Stadion Kridanggo"],
-     ["tugu", "btn-gojek-tugu", "Tugu Jam Tamansari"]].forEach(function (item) {
+     ["tugu", "btn-gojek-tugu", "Tugu Jam Tamansari"],
+     ["uksw", "btn-gojek-uksw", "UKSW Diponegoro"]].forEach(function (item) {
       var btn = document.getElementById(item[1]);
       var here = !opt.fromPickup && opt.base.id === item[0];
       btn.disabled = here;
@@ -9717,14 +10265,16 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       // hadap sekarang, putar balik mulus di aspal bila tujuan di
       // belakang (dari pangkalan tetap rute keluar apron semula)
       var end = destId === "tugu" ? [232.3, -172]
+        : destId === "uksw" ? [-4, -345]
         : destId === "stadion" ? [-118.7, -202]
         : [gojekBaseById("alun").bikeX, gojekBaseById("alun").bikeZ];
       built = buildBikeRoute(bike, end[0], end[1], 0);
       route = built.route;
-    } else if (destId === "tugu") {
-      // dari pangkalan ke tepi jalan selatan bundaran menyusuri
-      // graf jalan keluar apron (lajur kiri)
-      route = prepareRouteSafe(findRoadRoutePoints(bike.x, bike.z, 232.3, -172), bike).route;
+    } else if (destId === "tugu" || destId === "uksw") {
+      // dari pangkalan ke tepi jalan tujuan (selatan bundaran /
+      // depan gerbang UKSW) menyusuri graf jalan keluar apron
+      var destPt = destId === "tugu" ? [232.3, -172] : [-4, -345];
+      route = prepareRouteSafe(findRoadRoutePoints(bike.x, bike.z, destPt[0], destPt[1]), bike).route;
     } else {
       var routeRaw = GOJEK_ROUTES_RAW[opt.base.id + ">" + destId];
       if (!routeRaw) return;
@@ -9759,7 +10309,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     setBubble(driver, "Siap, berangkat!", 2.4);
     showCityToast("Diantar " + driver.cfg.name + " ke " +
       (destId === "stadion" ? "Stadion Kridanggo"
-        : destId === "tugu" ? "Tugu Jam Tamansari" : "Alun-alun Pancasila") +
+        : destId === "tugu" ? "Tugu Jam Tamansari"
+        : destId === "uksw" ? "UKSW Diponegoro" : "Alun-alun Pancasila") +
       " menyusuri jalan di lajur kiri.");
     updateContextActions();
   }
@@ -9771,13 +10322,15 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       var preferred = ride.dest === "stadion"
         ? [-126.5, -202] // tepi jalan dekat gerbang timur
         : ride.dest === "tugu" ? [228.5, -178] // trotoar selatan bundaran
+        : ride.dest === "uksw" ? [-13, -358] // apron gerbang UKSW
         : [destBase.dropX, destBase.dropZ];
       var spot = freeDismountSpot(bike, me, preferred);
       releasePlayerFromBike(me, spot,
-        ride.dest === "stadion" ? -Math.PI / 2 : ride.dest === "tugu" ? Math.PI : 0);
+        ride.dest === "stadion" ? -Math.PI / 2
+        : (ride.dest === "tugu" || ride.dest === "uksw") ? Math.PI : 0);
     }
     sndHorn();
-    if (ride.dest === "tugu") {
+    if (ride.dest === "tugu" || ride.dest === "uksw") {
       // penumpang turun di trotoar selatan; pengemudi kembali ke
       // pangkalannya dari arah hadap sekarang (putar balik mulus
       // bila perlu). Selama pulang ia tetap bisa menerima pesanan
@@ -9785,12 +10338,14 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       var homeBase = gojekBaseById(bike.baseId);
       var builtHome = buildBikeRoute(bike, homeBase.bikeX, homeBase.bikeZ, 0);
       startDriverReturn({ bike: bike, driver: driver,
-        origin: "tugu", dest: bike.baseId, route: builtHome.route,
+        origin: ride.dest, dest: bike.baseId, route: builtHome.route,
         dist: 0, speed: 0, turnaround: !!builtHome.turnaround,
         turnaroundEnd: builtHome.turnaroundEnd || 0,
         brakeRate: builtHome.turnaround ? 17 : 13 });
-      showCityToast("Sampai di trotoar selatan Tugu Jam Tamansari. " +
-        "Pengemudi kembali ke pangkalan.");
+      showCityToast(ride.dest === "uksw"
+        ? "Sampai di gerbang UKSW Diponegoro. Pengemudi kembali ke pangkalan."
+        : "Sampai di trotoar selatan Tugu Jam Tamansari. " +
+          "Pengemudi kembali ke pangkalan.");
     } else if (ride.dest === "stadion") {
       // penumpang turun di gerbang; pengemudi lanjut memutar dan kembali
       // ke pangkalan timur stadion di lajur yang benar.
@@ -10113,12 +10668,26 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     // menyapa NPC terdekat: menghadap dia, melambai, balon sapaan;
     // NPC yang disapa berhenti, membalas lambaian dan sapaan.
     me.greetTarget = nearest;
-    setBubble(me, "Halo, " + nearest.cfg.name + "!", 3);
-    nearest.greetT = 3.2;
+    // dialog Menyapa prioritas: langsung tampil, tidak antre di
+    // belakang balon ambient NPC lain
+    me.bubbleQueue = [];
+    if (nearest.cfg.originReply) {
+      // NPC kampus UKSW (Kampus Indonesia Mini): player bertanya
+      // asal, NPC menjawab suku/kota/provinsi asalnya
+      activateBubble(me, "Hai, kamu asalnya mana?", 3.4);
+      nearest.replyT = 1.15;
+      nearest.replyText = nearest.cfg.originReply;
+      nearest.replySecs = 5.6;
+    } else {
+      activateBubble(me, "Halo, " + nearest.cfg.name + "!", 3.2);
+      nearest.replyT = 0.75;
+      nearest.replyText = nearest.cfg.reply || ("Halo juga, " + me.cfg.name + "!");
+      nearest.replySecs = 4.2;
+    }
+    nearest.replyPriority = true;
+    nearest.greetT = 3.6;
     nearest.greetFrom = me;
     nearest.waveT = 2.6;
-    nearest.replyT = 0.75;
-    nearest.replyText = nearest.cfg.reply || ("Halo juga, " + me.cfg.name + "!");
     sndGreet();
   }
 
@@ -10184,8 +10753,13 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       var hide = npc.cfg.noLabel || projV.z > 1 || x < edgeX || x > w - edgeX ||
         y < edgeTop || y > h - 24 ||
         zoneOverview || (!isPlayer && focusDist > distLimit);
+      // label mengecil mengikuti jarak kamera: kamera jauh/zoom out
+      // label tidak raksasa menutupi lapangan, kamera dekat tetap terbaca
+      var camNpcDist = cityCamera ? Math.hypot(npc.x - cityCamera.position.x,
+        npc.z - cityCamera.position.z) : 34;
+      var labelScale = Math.max(0.52, Math.min(1, Math.sqrt(34 / Math.max(camNpcDist, 1))));
       var item = { npc: npc, lx: x, ly: y, hideLabel: hide, wasLabel: wasLabel,
-        prio: isPlayer ? -1 : focusDist,
+        prio: isPlayer ? -1 : focusDist, scale: labelScale,
         showBub: false, bx: x, by: y };
       if (npc.bubbleEl && npc.bubbleT > 0 && npc.bubbleText &&
           focusDist <= (npc.bubbleShown ? 112 : 92) &&
@@ -10239,7 +10813,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       }
       el.style.display = "block";
       el.classList.toggle("sel", mode === "main" && item.npc === selectedNpc);
-      var lw = el.offsetWidth, lh = el.offsetHeight;
+      el.style.transform = "translate(-50%, -100%) scale(" + item.scale.toFixed(3) + ")";
+      var lw = el.offsetWidth * item.scale, lh = el.offsetHeight * item.scale;
       var baseX = Math.max(lw / 2 + 4, Math.min(w - lw / 2 - 4, item.lx));
       var offsets = [[0, 0], [0, -38], [0, -76], [0, 38],
                      [-78, -20], [78, -20], [0, -114], [0, 76]];
@@ -10304,19 +10879,26 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
         bub.style.display = "none"; item.npc.bubbleShown = false; return;
       }
       bub.style.display = "block";
-      var bw = bub.offsetWidth, bh = bub.offsetHeight;
-      var bx = Math.max(bw / 2 + 6, Math.min(w - bw / 2 - 6, item.bx));
-      var by = item.by;
-      if (item.labelRect) by = Math.min(by, item.labelRect.y - 11);
-      by = Math.max(by, reservedTop + bh);
-      var rect = null, ok = false;
-      for (var tries = 0; tries < 8; tries++) {
+      var bubScale = Math.max(0.68, item.scale);
+      bub.style.transform = "translate(-50%, -100%) scale(" + bubScale.toFixed(3) + ")";
+      var bw = bub.offsetWidth * bubScale, bh = bub.offsetHeight * bubScale;
+      var baseBx = Math.max(bw / 2 + 6, Math.min(w - bw / 2 - 6, item.bx));
+      var baseBy = item.by;
+      if (item.labelRect) baseBy = Math.min(baseBy, item.labelRect.y - 11);
+      baseBy = Math.max(baseBy, reservedTop + bh);
+      // coba posisi di atas lalu menyamping mengelilingi label:
+      // hanya geser ke atas membuat balon menabrak minimap/UI lalu
+      // hilang, padahal ruang kosong di samping label masih ada
+      var candOff = [[0, 0], [-76, -6], [76, -6], [-118, -42], [118, -42],
+        [0, -54], [-76, -84], [76, -84], [0, -108], [-118, 18], [118, 18]];
+      var bx = baseBx, by = baseBy, rect = null, ok = false;
+      for (var ci = 0; ci < candOff.length; ci++) {
+        bx = Math.max(bw / 2 + 6, Math.min(w - bw / 2 - 6, baseBx + candOff[ci][0]));
+        by = Math.max(reservedTop + bh, Math.min(h - 8, baseBy + candOff[ci][1]));
         rect = { x: bx - bw / 2, y: by - bh, w: bw, h: bh + 9 };
         var hit = (toastRect && overlaps(rect, [toastRect], 6)) ||
           overlaps(rect, placedBubbles, 6) || overlaps(rect, placedLabels, 4);
-        if (!hit) { ok = rect.y >= reservedTop - 1; break; }
-        by = hit.y - 11; // geser ke atas rintangan
-        if (by - bh < reservedTop) { ok = false; break; }
+        if (!hit) { ok = true; break; }
       }
       if (!ok) {
         bub.style.display = "none"; item.npc.bubbleShown = false;
@@ -10347,10 +10929,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     cityCamGoal.ty = 2;
     if (topDown) {
       // dari atas: alun-alun di tenggara, stadion di barat laut, satu bingkai
-      cityCamGoal.tx = -10; cityCamGoal.tz = -112;
+      cityCamGoal.tx = -10; cityCamGoal.tz = -185;
       cityCamGoal.az = cityCam.az + wrapAngle(0 - cityCam.az);
       cityCamGoal.polar = 0.16;
-      cityCamGoal.dist = isPortrait() ? 640 : 585;
+      cityCamGoal.dist = isPortrait() ? 640 : 620;
     } else {
       cityCamGoal.tx = -72; cityCamGoal.tz = -82;
       cityCamGoal.az = cityCam.az + wrapAngle(-0.62 - cityCam.az);
@@ -10380,7 +10962,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (npc.bubbleT > 0) npc.bubbleT -= dt;
       if (npc.replyT > 0) {
         npc.replyT -= dt;
-        if (npc.replyT <= 0) setBubble(npc, npc.replyText, 3.2);
+        if (npc.replyT <= 0) {
+          if (npc.replyPriority) { npc.bubbleQueue = []; activateBubble(npc, npc.replyText, npc.replySecs || 4.2); npc.replyPriority = false; }
+          else setBubble(npc, npc.replyText, npc.replySecs || 3.2);
+        }
       }
     });
     if (inCity) goalGroups.forEach(function (goal) { goal.visible = true; });
@@ -10640,9 +11225,11 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     { id: "stadion", label: "Stadion Kridanggo", mapLabel: "Stadion", lx: 0, ly: 30, align: "center",
       x: ST.x, z: ST.z, rot: 0, groundY: 0 },
     { id: "tugu", label: "Tugu Jam Tamansari", mapLabel: "Tugu Jam", lx: 0, ly: 30, align: "center",
-      x: 222, z: -184, rot: 2.72, groundY: 0 }
+      x: 222, z: -184, rot: 2.72, groundY: 0 },
+    { id: "uksw", label: "UKSW Diponegoro", mapLabel: "UKSW", lx: 0, ly: 30, align: "center",
+      x: -16, z: -370, rot: Math.PI, groundY: 0 }
   ];
-  var MAP_BOUNDS = { minX: -345, maxX: 355, minZ: -355, maxZ: 180 };
+  var MAP_BOUNDS = { minX: -345, maxX: 355, minZ: -560, maxZ: 180 };
   var minimapOverview = false; // false: mengikuti player di tengah
   var minimapMarkers = [];     // posisi penanda teleport di kanvas minimap
   var minimapLast = { x: 1e9, z: 1e9, rot: 1e9, overview: null, t: 0 };
@@ -10739,6 +11326,24 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     ctx.arc(pr.x(TUGU.x), pr.y(TUGU.z), Math.max(2.5, 5.5 * pr.scale), 0, Math.PI * 2);
     ctx.fillStyle = "#d9a83c"; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = "#6e4526"; ctx.stroke();
+    // kampus UKSW: lapangan tengah, balairung barat, gedung utara,
+    // perpustakaan timur laut, FEB selatan, gerbang di Diponegoro
+    ctx.fillStyle = "#63ac47";
+    ctx.fillRect(pr.x(-80), pr.y(-487), 110 * pr.scale, 70 * pr.scale);
+    ctx.strokeStyle = "rgba(255,255,255,.9)";
+    ctx.lineWidth = Math.max(1, 1.6 * pr.scale);
+    ctx.strokeRect(pr.x(-74), pr.y(-481), 98 * pr.scale, 58 * pr.scale);
+    ctx.fillStyle = "#3fa8a0"; // balairung kaca
+    ctx.fillRect(pr.x(-123), pr.y(-471), 22 * pr.scale, 38 * pr.scale);
+    ctx.fillStyle = "#f2e8d2";
+    ctx.fillRect(pr.x(-57), pr.y(-522), 64 * pr.scale, 20 * pr.scale);  // Gedung E
+    ctx.fillRect(pr.x(-119), pr.y(-519), 42 * pr.scale, 18 * pr.scale); // Gedung B
+    ctx.fillRect(pr.x(6), pr.y(-402), 44 * pr.scale, 20 * pr.scale);    // Gedung FEB
+    ctx.fillStyle = "#d8c49a";
+    ctx.fillRect(pr.x(43), pr.y(-514), 30 * pr.scale, 32 * pr.scale);   // Perpustakaan
+    ctx.strokeStyle = "#173f4f"; ctx.lineWidth = 1.5;
+    ctx.strokeRect(pr.x(-123), pr.y(-471), 22 * pr.scale, 38 * pr.scale);
+    ctx.strokeRect(pr.x(43), pr.y(-514), 30 * pr.scale, 32 * pr.scale);
     // pangkalan gojek: titik hijau di tepi jalan
     GOJEK_BASES.forEach(function (base) {
       var bx = pr.x(base.bikeX), by = pr.y(base.bikeZ);
@@ -11142,8 +11747,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     document.getElementById("city-mode-chip").textContent = MODE_INFO[mode].chip;
     document.getElementById("city-subtitle").textContent =
       mode === "main"
-        ? "Halo, " + selectedNpc.cfg.name + " · Alun-alun, Stadion, Tugu Jam"
-        : "Alun-alun · Stadion · Tugu Jam";
+        ? "Halo, " + selectedNpc.cfg.name + " · Alun-alun, Stadion, Tugu Jam, UKSW"
+        : "Alun-alun · Stadion · Tugu Jam · UKSW";
     if (mode === "main") {
       // kamera mengikuti karaktermu; di dalam Main hanya tombol aksi
       cityFollow = selectedNpc;
@@ -11230,6 +11835,17 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     cityCamGoal.dist = isPortrait() ? 118 : 96;
     refreshChips();
   });
+  document.getElementById("btn-view-uksw").addEventListener("click", function () {
+    sndClick();
+    cityFollow = null;
+    // kamera dari tenggara: gerbang, lapangan tengah, Balairung barat,
+    // Gedung E utara, Perpustakaan timur laut
+    cityCamGoal.tx = UKSW.x; cityCamGoal.ty = 6; cityCamGoal.tz = UKSW.z;
+    cityCamGoal.az = cityCam.az + wrapAngle(-0.72 - cityCam.az);
+    cityCamGoal.polar = 0.98;
+    cityCamGoal.dist = isPortrait() ? 205 : 175;
+    refreshChips();
+  });
   // pointerdown (bukan click) supaya Lompat/Menyapa bisa ditekan jari lain
   // selagi joystick ditahan: bergerak dan lompat benar-benar bersamaan.
   document.getElementById("btn-jump").addEventListener("pointerdown", function (e) {
@@ -11282,6 +11898,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
   });
   document.getElementById("btn-gojek-tugu").addEventListener("click", function () {
     startGojek("tugu");
+  });
+  document.getElementById("btn-gojek-uksw").addEventListener("click", function () {
+    startGojek("uksw");
   });
   document.getElementById("btn-gojek-cancel").addEventListener("click", cancelGojekChoice);
   document.getElementById("gojek-backdrop").addEventListener("click", function (e) {
@@ -11871,6 +12490,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
           alunVisible: zoneDetail.alun.filter(function (o) { return o.visible; }).length,
           stadionVisible: zoneDetail.stadion.filter(function (o) { return o.visible; }).length,
           tuguVisible: zoneDetail.tugu.filter(function (o) { return o.visible; }).length,
+          ukswDetailShown: zoneShown.uksw, ukswDetailCount: zoneDetail.uksw.length,
+          ukswVisible: zoneDetail.uksw.filter(function (o) { return o.visible; }).length,
           npcVisible: npcs.filter(function (n) { return n.root.visible; }).length,
           npcTotal: npcs.length },
         teleportPoints: TELEPORT_POINTS.map(function (tp) { return tp.id; }),

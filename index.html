@@ -961,7 +961,7 @@
     click: 0, select: 0, pick: 0, step: 0, jump: 0, land: 0, greet: 0, sit: 0, stand: 0,
     kick: 0, clap: 0, cheer: 0, ooh: 0, teleport: 0, motor: 0, horn: 0, whistle: 0,
     drum: 0, trafficPass: 0, chant: 0, zoneChanges: 0,
-    suling: 0, brass: 0, snare: 0, zoneHorn: 0 };
+    suling: 0, brass: 0, snare: 0, zoneHorn: 0, piano: 0 };
   /* tangga nada slendro kira-kira: 5 nada hampir sama jarak + oktaf */
   var SLENDRO = [1, 1.122, 1.26, 1.498, 1.682, 2, 2.244, 2.52];
   var BASE_FREQ = 293.66;
@@ -1170,6 +1170,25 @@
       o.connect(g); g.connect(dest);
       o.start(t); o.stop(t + decay + 0.05);
     }
+  }
+  function pianoNote(freq, t, vol, dur) { // piano lembut kampus: segitiga+sine harmonik utuh, serangan lunak, luruh panjang, tersaring hangat — bukan parsial logam gamelan
+    var f = audioCtx.createBiquadFilter(); f.type = "lowpass";
+    f.frequency.setValueAtTime(Math.min(5200, freq * 6), t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(700, freq * 2.2), t + dur);
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.018);
+    g.gain.exponentialRampToValueAtTime(vol * 0.32, t + 0.28);
+    g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+    f.connect(g); g.connect(bgmGain);
+    [[1, 1, "triangle"], [2, 0.42, "sine"], [3, 0.16, "sine"], [4, 0.06, "sine"]].forEach(function (part) {
+      var o = audioCtx.createOscillator();
+      o.type = part[2]; o.frequency.value = freq * part[0];
+      var og = audioCtx.createGain(); og.gain.value = part[1];
+      o.connect(og); og.connect(f);
+      o.start(t); o.stop(t + dur + 0.05);
+    });
+    audioStats.piano++;
   }
   function gongNote(freq, t, vol, dest) {
     var parts = [[1, 1, 4.2], [1.5, 0.5, 3.0], [2.02, 0.34, 2.2], [2.94, 0.16, 1.2]];
@@ -1382,10 +1401,14 @@
       // + burung sesekali. Tanpa gamelan, tanpa lalu lintas.
       var ksemi = KAMPUS_MELODY[step];
       if (ksemi >= 0) {
-        metalNote(261.63 * Math.pow(2, ksemi / 12), t, 0.042, 2.6, bgmGain);
+        pianoNote(261.63 * Math.pow(2, ksemi / 12), t, 0.05, 2.8);
         audioStats.bgmNotes++;
       }
-      if (step % 16 === 0) metalNote(130.81, t, 0.03, 3.2, bgmGain);
+      if (step % 16 === 0) { // akor piano pembuka: C-E-G lembut
+        pianoNote(130.81, t, 0.034, 3.6);
+        pianoNote(164.81, t + 0.02, 0.02, 3.4);
+        pianoNote(196.0, t + 0.04, 0.02, 3.4);
+      }
       if (step === 10 || step === 26) birdChirp(t);
     } else if (zone === "tribun") {
       // TRIBUN: tidak ada musik sama sekali. Hanya sorakan penonton
@@ -2515,7 +2538,7 @@
      longgar mengelilingi seluruh kawasan, dan menggeser selalu
      melepas ikutan NPC. Tombol Dari Atas/Alun-alun/Stadion hanya
      memindahkan titik awal; sesudahnya kamera tetap bebas. */
-  var CAM_BOUNDS = { minX: -400, maxX: 400, minZ: -400, maxZ: 240 };
+  var CAM_BOUNDS = { minX: -400, maxX: 400, minZ: -575, maxZ: 240 }; // termasuk UKSW z -548
   var camManualUntil = 0; // input manual aktif: kamera menempel ke input
   function markCamManual() {
     lastCamDragAt = performance.now();
@@ -3097,9 +3120,23 @@
      (cek Google Maps + koordinat -7,3204, 110,4989). Lapangan
      hijau besar di tengah dikelilingi jalan internal; Balairung
      (BU-UKSW) di barat lapangan, Gedung B barat laut, Gedung E
-     utara lapangan, Perpustakaan Notohamidjojo timur laut,
-     Gedung FEB selatan dekat gerbang utama di Diponegoro. */
+     utara bagian timur lapangan, Perpustakaan Notohamidjojo
+     timur laut, Gedung FEB barat-tengah selatan lapangan di
+     barat jalan masuk utama (cek ulang peta referensi
+     2026-12-19: FEB bukan di timur jalan masuk, Gedung E bukan
+     terpusat di atas lapangan). */
   var UKSW = { x: -25, z: -452, gateX: -16, gateZ: -361 };
+  /* Batas lahan kampus mengikuti batas nyata: tepi selatan
+     melengkung sejajar tepi utara trotoar Jl. Diponegoro (bukan
+     persegi panjang lurus yang sudut tenggaranya melayang),
+     sudut-sudut lain membulat. Satu sumber untuk permukaan
+     lahan, batas BGM kampus, dan minimap: aspal Diponegoro dan
+     rumput kosong di luar pagar tidak masuk zona kampus. */
+  var UKSW_LAND = [[-120,-548],[64,-548],[84,-542],[94,-526],[96,-500],
+    [96,-440],[94,-396],[92,-356],[90.9,-317.7],[64.9,-329.2],[40.9,-339.1],
+    [10.9,-348.7],[-15.3,-357.2],[-37.6,-361],[-64.4,-365.5],[-88.8,-366.6],
+    [-111.2,-367.6],[-128,-378],[-142,-402],[-150,-436],[-152,-472],
+    [-148,-512],[-138,-536]];
   /* Jaringan jalan raya dibangun dari dasarnya sebagai graf ruas:
      tiap ruas berakhir TEPAT di simpang (ujung rata), tidak ada ruas
      tumpang tindih/berimpit dan tidak ada lengkung garis tengah yang
@@ -3431,7 +3468,7 @@
     { x: -95.55, z: -202, rot: -Math.PI / 2, rootY: 0.23, half: 2.25, where: "pangkalan gojek stadion" },
     { x: -45, z: -405.5, rot: Math.PI, rootY: 0.1, half: 0.95, where: "kampus UKSW" },
     { x: 41, z: -452, rot: -Math.PI / 2, rootY: 0.1, half: 0.95, where: "kampus UKSW" },
-    { x: -25, z: -497, rot: 0, rootY: 0.1, half: 0.95, where: "kampus UKSW" }
+    { x: -2, z: -497, rot: 0, rootY: 0.1, half: 0.95, where: "kampus UKSW" }
   ]);
   /* Titik rute antar adalah titik LAJUR KIRI jalan yang sebenarnya
      (geser 2,7 m dari garis tengah ruas di atas), keluar-masuk
@@ -4175,10 +4212,20 @@
       g.fillStyle = bg; g.fillRect(0, 0, cw, ch);
       g.strokeStyle = fg; g.lineWidth = 7; g.strokeRect(7, 7, cw - 14, ch - 14);
       g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle";
-      g.font = "900 " + (fontPx || 54) + "px Nunito, sans-serif";
       var lines = text.split("\n");
+      // huruf mengecil otomatis sampai baris terpanjang utuh di
+      // dalam papan (tulisan gerbang/perpustakaan tidak terpotong)
+      var fitPx = fontPx || 54;
+      g.font = "900 " + fitPx + "px Nunito, sans-serif";
+      var maxW = 0;
+      lines.forEach(function (ln) { maxW = Math.max(maxW, g.measureText(ln).width); });
+      if (maxW > cw - 36) fitPx = Math.max(18, Math.floor(fitPx * (cw - 36) / maxW));
+      var maxH = ch - 22;
+      if (lines.length * fitPx * 1.18 > maxH)
+        fitPx = Math.max(18, Math.floor(maxH / (lines.length * 1.18)));
+      g.font = "900 " + fitPx + "px Nunito, sans-serif";
       lines.forEach(function (ln, i) {
-        g.fillText(ln, cw / 2, ch / 2 + (i - (lines.length - 1) / 2) * (fontPx || 54) * 1.18);
+        g.fillText(ln, cw / 2, ch / 2 + (i - (lines.length - 1) / 2) * fitPx * 1.18);
       });
     });
     var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.28),
@@ -5482,7 +5529,7 @@
     // pusat zebra cross: alun-alun selatan/timur + empat lengan
     // bundaran (tepat di garis tengah lengan, 15 m dari simpang ring)
     var zebraPts = [[-6,65.9],[82.9,13],[235,-174],[275.4,-207.9],
-      [240.8,-255.5],[202.3,-239.7],[4,-342]]; // + zebra depan gerbang UKSW
+      [240.8,-255.5],[202.3,-239.7],[-16,-347.4]]; // + zebra depan gerbang UKSW, sejajar sumbu gerbang/apron
     var terminalPts = [];
     ROAD_SEGMENTS_RAW.forEach(function (seg, ri) {
       if (ROAD_CAPS[ri][0]) terminalPts.push(seg[0]);
@@ -5652,7 +5699,7 @@
         }
         return false;
       }
-      var drivewayPts = [[18,65.9],[-116,-202],[-266,-225],[-185,-113],[-16,-349]]; // + mulut gerbang UKSW
+      var drivewayPts = [[18,65.9],[-116,-202],[-266,-225],[-185,-113],[-16,-349],[-24,-351],[-8,-346]]; // + mulut masuk & keluar gerbang UKSW
       function markingSkip(x, z, nodeR, zebraR) {
         var i;
         for (i = 0; i < junctionPts.length; i++)
@@ -7241,8 +7288,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
        sampai gerbang utama, kampus di sisi timur laut jalan
        (cek Google Maps: lapangan hijau besar di tengah, jalan
        internal melingkar, Balairung di barat lapangan, Gedung B
-       barat laut, Gedung E utara, Perpustakaan Notohamidjojo
-       timur laut, Gedung FEB selatan dekat gerbang). Bentuk dari
+       barat laut, Gedung E utara bagian timur, Perpustakaan
+       Notohamidjojo timur laut, Gedung FEB barat-tengah selatan
+       lapangan di barat jalan masuk utama). Bentuk dari
        foto nyata: gerbang batu krem berkolom putih klasik +
        pilar tengah berlogo, Balairung fasad kaca hijau kebiruan
        berangka diagonal + pilar oranye + sayap batu beratap
@@ -7250,16 +7298,22 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
        lebar. Tidak ada objek di atas badan jalan Diponegoro. */
     // lahan kampus hijau + jalan masuk gerbang (paving pejalan kaki,
     // motor tetap terkunci di aspal Diponegoro)
-    g.add(flatShape(rectPoly([-152, -548, 96, -360]), 0.06, 0x7fae5e, null, 1, "grass"));
-    g.add(flatShape([[-24, -356], [-8, -356], [-8, -343.5], [-24, -345.5]], 0.16, 0xddd6c4, null, 0.95, "paving")); // apron gerbang menyeberangi trotoar sampai tepi aspal
-    g.add(flatShape(rectPoly([-24, -417, -8, -356]), 0.09, 0xd9c096, null, 0.95, "paving")); // jalan masuk utama
-    // zebra cross depan gerbang UKSW di aspal Diponegoro
-    for (var uzi = -2; uzi <= 2; uzi++) {
-      var uztripe = cbox(g, 0.95, 0.06, 5.0, 0xf2f0e6,
-        4 + uzi * 1.85, 0.175, -342 - uzi * 0.55);
-      uztripe.rotation.y = -0.42;
+    g.add(flatShape(UKSW_LAND, 0.06, 0x7fae5e, null, 1, "grass"));
+    // apron gerbang selebar kedua bukaan (masuk+keluar) menyeberangi
+    // trotoar sampai menyatu tepi aspal Diponegoro, tepi selatan
+    // mengikuti lengkung jalan
+    g.add(flatShape([[-30, -358], [-2, -358], [-2, -347.5], [-30, -353]], 0.16, 0xddd6c4, null, 0.95, "paving"));
+    g.add(flatShape(rectPoly([-29, -417, -3, -356]), 0.09, 0xd9c096, null, 0.95, "paving")); // jalan masuk utama dua lajur
+    g.add(flatShape(rectPoly([-16.8, -404, -15.2, -362]), 0.12, 0x7fae5e, null, 1, "grass")); // median pemisah masuk/keluar seporos pilar tengah
+    // zebra cross depan gerbang: sumbu sejajar gerbang/apron (x=-16),
+    // balok sejajar arah lalu lintas Diponegoro, mendarat di apron
+    // sisi utara dan trotoar sisi selatan (bukan di dinding sayap)
+    [-4.6, -2.75, -0.9, 0.9, 2.75, 4.6].forEach(function (t) {
+      var uztripe = cbox(g, 3.4, 0.06, 0.95, 0xf2f0e6,
+        -16 + 0.306 * t, 0.175, -347.4 - 0.952 * t);
+      uztripe.rotation.y = -0.311;
       uztripe.castShadow = false;
-    }
+    });
     // lapangan hijau tengah + jalan internal melingkar + garis lapangan
     g.add(flatShape(rectPoly([-87, -494, 37, -410]), 0.08, 0xd9c096, rectPoly([-80, -487, 30, -417]), 0.95, "paving"));
     g.add(flatShape(rectPoly([-80, -487, 30, -417]), 0.11, 0x63ac47, null, 1, "grass"));
@@ -7315,17 +7369,19 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     }
     /* Gerbang utama Diponegoro dari foto nyata: dinding batu krem
        bertekstur, kolom putih klasik di kedua sayap, pilar tengah
-       tinggi berlogo + tulisan UNIVERSITAS KRISTEN SATYA WACANA,
-       pergola di atas bukaan masuk, papan biru MASUK, lengkung
-       pejalan kaki di sayap kiri. Menghadap Jl. Diponegoro. */
+       tinggi berlogo + tulisan UNIVERSITAS KRISTEN SATYA WACANA /
+       KAMPUS INDONESIA MINI, bukaan MASUK di kiri pilar dan
+       KELUAR di kanan pilar masing-masing berpergola, lengkung
+       pejalan kaki sungguhan menembus sayap kiri. Menghadap
+       Jl. Diponegoro; solid persis mengikuti bukaan. */
     var ukGate = new THREE.Group();
     ukGate.position.set(UKSW.gateX, 0, UKSW.gateZ);
     ukGate.rotation.y = -0.165; // sejajar tepi Diponegoro, muka ke jalan
     g.add(ukGate);
-    function ukGateSolid(lx, lz, w, d, h) {
+    function ukGateSolid(lx, lz, w, d, h, minY) {
       var c = Math.cos(-0.165), sn = Math.sin(-0.165);
       addBoxSolid(UKSW.gateX + lx * c + lz * sn, UKSW.gateZ - lx * sn + lz * c,
-        w, d, 0, h, -0.165, false);
+        w, d, minY || 0, h, -0.165, false);
     }
     function ukWall(cx, w, h) {
       var wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1.6), ukStoneMat);
@@ -7335,24 +7391,38 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       cbox(ukGate, w + 0.5, 0.55, 2.1, 0xe8dcc0, cx, h + 0.27, 0); // lis atas
       ukGateSolid(cx, 0, w, 1.9, h);
     }
-    ukWall(-14.5, 13, 7.2);   // sayap kiri
-    ukWall(15.5, 11, 7.2);    // sayap kanan
-    // pilar tengah tinggi berlogo di antara bukaan masuk & keluar
+    // sayap kiri terbelah lengkung pejalan kaki sungguhan di x -20,5..-17,5
+    ukWall(-22.25, 3.5, 7.2);
+    ukWall(-15.25, 4.5, 7.2);
+    var ukArchTop = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.6, 1.6), ukStoneMat);
+    ukArchTop.position.set(-19, 5.9, 0); // dinding di atas lengkung, bukaan bebas di bawahnya
+    ukArchTop.castShadow = true; ukArchTop.receiveShadow = true;
+    ukGate.add(ukArchTop);
+    cbox(ukGate, 3.5, 0.55, 2.1, 0xe8dcc0, -19, 7.47, 0);
+    ukGateSolid(-19, 0, 3.0, 1.9, 7.2, 4.6); // solid hanya di atas kepala pejalan kaki
+    var ukArchTrim = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.22, 10, 24, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0xf6f1e2, roughness: 0.7 }));
+    ukArchTrim.position.set(-19, 4.6, 0.85);
+    ukArchTrim.castShadow = true;
+    ukGate.add(ukArchTrim);
+    ukWall(18.5, 11, 7.2);    // sayap kanan
+    // pilar tengah tinggi berlogo tepat di antara bukaan masuk & keluar
     var ukPylon = new THREE.Mesh(new THREE.BoxGeometry(6.4, 10.2, 2.6), ukStoneMat);
-    ukPylon.position.set(7, 5.1, 0.3);
+    ukPylon.position.set(0, 5.1, 0.3);
     ukPylon.castShadow = true; ukPylon.receiveShadow = true;
     ukGate.add(ukPylon);
-    cbox(ukGate, 7.0, 0.6, 3.1, 0xe8dcc0, 7, 10.5, 0.3);
-    ukGateSolid(7, 0.3, 6.7, 2.9, 10.2);
-    ukLogo(ukGate, 7, 8.6, 1.75, 1.55);
+    cbox(ukGate, 7.0, 0.6, 3.1, 0xe8dcc0, 0, 10.5, 0.3);
+    ukGateSolid(0, 0.3, 6.7, 2.9, 10.2);
+    ukLogo(ukGate, 0, 8.6, 1.75, 1.55);
     var ukGateText = textPlate("UNIVERSITAS KRISTEN\nSATYA WACANA", 6.0, 1.9, "#d8c49a", "#3a2c18", 52);
-    ukGateText.position.set(7, 5.9, 1.72);
+    ukGateText.position.set(0, 5.9, 1.72);
     ukGate.add(ukGateText);
-    var ukGateText2 = textPlate("KAMPUS INDONESIA", 4.6, 0.85, "#d8c49a", "#3a2c18", 58);
-    ukGateText2.position.set(7, 3.6, 1.72);
+    var ukGateText2 = textPlate("KAMPUS INDONESIA MINI", 6.2, 0.9, "#d8c49a", "#3a2c18", 40);
+    ukGateText2.position.set(0, 3.6, 1.72);
     ukGate.add(ukGateText2);
     // kolom putih klasik menempel muka dinding kedua sayap
-    [-20, -16.5, -13, 12.5, 16, 19.5].forEach(function (cx) {
+    // (tidak menutup lengkung pejalan kaki maupun bukaan kendaraan)
+    [-22.8, -14.2, 15, 18.5, 22].forEach(function (cx) {
       var col = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.58, 7.6, 14),
         new THREE.MeshStandardMaterial({ color: 0xf6f1e2, roughness: 0.7 }));
       col.position.set(cx, 3.8, 1.25);
@@ -7362,17 +7432,23 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       cbox(ukGate, 1.35, 0.5, 1.35, 0xe8dcc0, cx, 0.25, 1.25);
       ukGateSolid(cx, 1.25, 1.2, 1.2, 7.6);
     });
-    // pergola rangka di atas bukaan masuk (bebas di atas jalan masuk)
-    for (var upi = 0; upi < 7; upi++)
-      cbox(ukGate, 0.22, 0.22, 4.6, 0x8b979c, -7.5 + upi * 1.9, 7.5, 0);
-    cbox(ukGate, 12.6, 0.3, 0.3, 0x8b979c, -1.8, 7.62, 2.25);
-    cbox(ukGate, 12.6, 0.3, 0.3, 0x8b979c, -1.8, 7.62, -2.25);
-    // lengkung pejalan kaki sayap kiri + papan MASUK biru
-    cbox(ukGate, 2.6, 4.4, 0.35, 0x2e3a40, -10.5, 2.2, 0.85);
+    // pergola rangka di atas KEDUA bukaan (bebas di atas jalan masuk/keluar)
+    [-8.1, 8.1].forEach(function (pcx) {
+      for (var upi = 0; upi < 6; upi++)
+        cbox(ukGate, 0.22, 0.22, 4.6, 0x8b979c, pcx - 4.4 + upi * 1.76, 7.5, 0);
+      cbox(ukGate, 10.2, 0.3, 0.3, 0x8b979c, pcx, 7.62, 2.25);
+      cbox(ukGate, 10.2, 0.3, 0.3, 0x8b979c, pcx, 7.62, -2.25);
+    });
+    // papan MASUK biru di sayap kiri, KELUAR merah di sayap kanan
     var ukMasuk = textPlate("MASUK\nIN", 1.9, 1.5, "#175a9e", "#ffffff", 72);
-    ukMasuk.position.set(-17.8, 3.4, 1.05);
+    ukMasuk.position.set(-15.25, 3.4, 1.05);
     ukGate.add(ukMasuk);
-    signBoard("UKSW\nKAMPUS DIPONEGORO", 4, -368, -0.165, 7.5, "#1d3a6e", "#ffffff", 0.06);
+    var ukKeluar = textPlate("KELUAR\nOUT", 1.9, 1.5, "#b01e28", "#ffffff", 64);
+    ukKeluar.position.set(18.5, 3.4, 1.05);
+    ukGate.add(ukKeluar);
+    // papan nama di rumput timur gerbang, terlihat dari Diponegoro,
+    // tidak menghalangi bukaan/apron/teleport
+    signBoard("UKSW\nKAMPUS DIPONEGORO", 14, -364, -0.165, 7.5, "#1d3a6e", "#ffffff", 0.06);
 
     /* Gedung fakultas gaya kotak: dinding krem, pita jendela gelap
        tiap lantai, kolom muka, kanopi pintu + tangga, atap genteng
@@ -7421,9 +7497,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       addBoxSolid(cx, cz, w + 0.8, d + 1.6, 0, h, rotY, false); // gedung padat
       return b;
     }
-    ukBuilding(-25, -512, 64, 20, 13, 4, 0, "GEDUNG E", 0xf2e8d2, 0xa8432e);
+    ukBuilding(-2, -512, 64, 20, 13, 4, 0, "GEDUNG E", 0xf2e8d2, 0xa8432e); // utara bagian timur lapangan, muka selatan ke lapangan
     ukBuilding(-98, -510, 42, 18, 11, 3, 0, "GEDUNG B", 0xefe3c8, 0x9c4a30);
-    ukBuilding(28, -392, 44, 20, 12, 4, Math.PI, "GEDUNG FEB", 0xf2e8d2, 0xa8432e);
+    ukBuilding(-58, -386, 40, 20, 12, 4, Math.PI / 2, "GEDUNG FEB", 0xf2e8d2, 0xa8432e); // barat-tengah selatan lapangan, barat jalan masuk, muka timur ke jalan masuk
 
     /* Balairung Universitas (BU-UKSW) barat lapangan dari foto
        nyata: fasad kaca hijau kebiruan dua lantai berangka
@@ -7512,7 +7588,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     addBoxSolid(58, -498, 33, 25.5, 0, 22, Math.PI / 2, false);     // perpustakaan padat
 
     // bangku kampus (terdaftar di BENCHES, aksi Duduk selalu ada)
-    [[-45, -405.5, Math.PI], [41, -452, -Math.PI / 2], [-25, -497, 0]].forEach(function (bp3) {
+    [[-45, -405.5, Math.PI], [41, -452, -Math.PI / 2], [-2, -497, 0]].forEach(function (bp3) {
       var bench3 = new THREE.Group();
       bench3.position.set(bp3[0], 0.1, bp3[1]);
       bench3.rotation.y = bp3[2];
@@ -7537,8 +7613,8 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     });
     // pohon kampus rapat di rumput: tepi lapangan, jalan masuk,
     // depan perpustakaan & balairung (tree() menolak dekat jalan raya)
-    [[-94, -425, 1.15], [-94, -480, 1.05], [-60, -402, 1.1], [0, -404, 1.0],
-     [44, -430, 1.15], [44, -474, 1.05], [-52, -498, 1.1], [2, -498, 1.0],
+    [[-94, -425, 1.15], [-94, -480, 1.05], [-76, -388, 1.1], [0, -404, 1.0],
+     [44, -430, 1.15], [44, -474, 1.05], [-52, -498, 1.1], [38, -520, 1.0],
      [-30, -392, 1.05], [-30, -372, 0.95], [58, -402, 1.1], [-128, -420, 1.15],
      [-128, -492, 1.05], [-70, -528, 1.1], [30, -528, 1.0], [82, -470, 1.1],
      [82, -428, 1.0], [-140, -452, 1.15], [14, -372, 0.95], [-44, -372, 0.95]
@@ -7554,7 +7630,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       bubble: "Selamat datang di UKSW Kampus Diponegoro!",
       originReply: "Saya asli Salatiga, Jawa Tengah. Sudah lama jaga gerbang UKSW ini.",
       reply: "Halo! Selamat datang di UKSW. Balairung di barat lapangan, ya.",
-      x: -4, z: -366, rot: Math.PI + 0.3,
+      x: -26.5, z: -367.5, rot: 0.15, // di jamb bukaan masuk, terlihat dari jalan, tidak menghalangi lajur
       skin: "#c98a5a", skinHex: 0xc98a5a, hair: 0x1b130c, face: { mustache: true },
       hat: "cap", hatColor: 0x1d3a6e,
       cloth: ["uniform", "#1d3a6e", "#12264a", "#ffc93c"],
@@ -7596,10 +7672,10 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       cloth: ["floral", "#e6f2df", "#9cc48a", "#2e5c1a"],
       pants: ["batik", "#5c3318", "#7c4522", "#3d200e"], shoes: 0x7c2d1e });
     makeNpc({ name: "Pak Anton", role: "Dosen FEB UKSW", ai: "campusstand",
-      bubble: "Gedung FEB di selatan lapangan, dekat gerbang.",
+      bubble: "Gedung FEB di barat jalan masuk utama kampus.",
       originReply: "Saya dari Surabaya, Jawa Timur. Dosen di FEB UKSW.",
       reply: "Halo! FEB UKSW salah satu fakultas tertua di sini.",
-      x: 28, z: -408, rot: Math.PI,
+      x: -44, z: -380, rot: Math.PI / 2, // depan muka timur Gedung FEB
       skin: "#c98a5a", skinHex: 0xc98a5a, hair: 0x3a2c20, face: { mustache: true },
       hat: "none",
       cloth: ["uniform", "#46545a", "#2e3a40", "#ffffff"],
@@ -7622,7 +7698,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       bubble: "UKSW memang Indonesia mini, temanku dari mana-mana!",
       originReply: "Aku dari Manado, Sulawesi Utara. Senang kuliah di UKSW, banyak teman sedaerah lain.",
       reply: "Halo! Aku Grace dari Manado.",
-      x: -8, z: -400, rot: Math.PI, scale: 0.96,
+      x: 4, z: -396, rot: Math.PI, scale: 0.96,
       skin: "#f2c094", skinHex: 0xf2c094, hair: 0x241a12, face: { lashes: true },
       hat: "headband", hatColor: 0xe23b2e, skirt: true,
       cloth: ["floral", "#fdeef4", "#f2a8c4", "#c22e4a"],
@@ -7636,9 +7712,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       hat: "backcap", hatColor: 0xffc93c,
       cloth: ["stripe", "#2e8f6e", "#ffffff", "#ffc93c"],
       pants: ["plain", "#20262a", "#20262a", "#20262a"], shoes: 0xe23b2e });
-    makeNpc({ name: "Bima", role: "Mahasiswa UKSW · Palangkaraya", ai: "campusstand",
+    makeNpc({ name: "Bima", role: "Mahasiswa UKSW · Palangka Raya", ai: "campusstand",
       bubble: "Lapangan kampusnya luas, enak buat santai sore.",
-      originReply: "Aku orang Dayak dari Palangkaraya, Kalimantan Tengah. Kuliah di UKSW.",
+      originReply: "Aku orang Dayak dari Palangka Raya, Kalimantan Tengah. Kuliah di UKSW.",
       reply: "Halo! Aku Bima dari Kalimantan.",
       x: 44, z: -445, rot: -Math.PI / 2,
       skin: "#d99a68", skinHex: 0xd99a68, hair: 0x1b130c, face: {},
@@ -7658,7 +7734,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       bubble: "Baru selesai kelas di Gedung FEB, nih.",
       originReply: "Beta dari Kupang, Nusa Tenggara Timur. Kuliah di UKSW Salatiga.",
       reply: "Halo! Beta Yusuf dari Kupang.",
-      x: 14, z: -408, rot: Math.PI,
+      x: -44, z: -394, rot: Math.PI / 2, // baru keluar kelas Gedung FEB
       skin: "#a86a42", skinHex: 0xa86a42, hair: 0x14100c, face: {},
       hat: "cap", hatColor: 0x2e5c1a,
       cloth: ["stripe", "#2e5aa8", "#ffffff", "#ffc93c"],
@@ -8282,7 +8358,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       settleGround(npc);
     }
     npc.x = clamp(npc.x, -332, 352);
-    npc.z = clamp(npc.z, -352, 132);
+    npc.z = clamp(npc.z, -560, 132); // UKSW Kampus Diponegoro sampai z -548
     resolveCollisions(npc);
   }
   function resolveCollisions(npc) {
@@ -8324,7 +8400,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
       if (!pushed) break;
     }
     npc.x = clamp(npc.x, -332, 352); // dunia diperluas ke barat laut (stadion)
-    npc.z = clamp(npc.z, -352, 132);
+    npc.z = clamp(npc.z, -560, 132); // UKSW Kampus Diponegoro sampai z -548
     settleGround(npc);
   }
   function moveToward(npc, tx, tz, speed, dt, animName) {
@@ -9021,7 +9097,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     if (x >= -257.5 && x <= -248.4 && z >= -262 && z <= -188) return "stadion"; // parkir barat tribun
     if (x >= -143 && x <= -128.5 && z >= -333.5 && z <= -306.5) return "stadion"; // bangunan atap biru timur laut
     if (pointInPoly(x, z, FIELD)) return "alun";
-    if (x >= -152 && x <= 96 && z >= -548 && z <= -362) return "kampus"; // lahan UKSW Diponegoro
+    if (pointInPoly(x, z, UKSW_LAND)) return "kampus"; // lahan UKSW persis: aspal Diponegoro & rumput luar tetap jalan
     return "jalan";
   }
   function updateContextActions() {
@@ -9623,7 +9699,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     var probe = { x: 0, z: 0, y: 0, vy: 0, groundY: 0, cfg: me.cfg, ridingBike: null };
     for (var i = 0; i < candidates.length; i++) {
       var cx = clamp(candidates[i][0], -330, 350);
-      var cz = clamp(candidates[i][1], -350, 130);
+      var cz = clamp(candidates[i][1], -560, 130); // apron gerbang UKSW z -358 sah
       probe.x = cx; probe.z = cz;
       // turun hanya di tepi jalan yang sah: aspal/trotoar tepi
       // jalan atau apron gerbang/pangkalan, bebas tabrakan
@@ -10246,7 +10322,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
      ["tugu", "btn-gojek-tugu", "Tugu Jam Tamansari"],
      ["uksw", "btn-gojek-uksw", "UKSW Diponegoro"]].forEach(function (item) {
       var btn = document.getElementById(item[1]);
-      var here = !opt.fromPickup && opt.base.id === item[0];
+      var here = gojekDestHere(opt, item[0]);
       btn.disabled = here;
       btn.textContent = item[2] + (here ? " (di sini)" : "");
     });
@@ -10254,10 +10330,22 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     gojekChoiceOpenedAt = performance.now();
     sndClick();
   }
+  /* Tujuan yang titik turunnya sudah di tempat player menunggu
+     (pangkalan asal, atau titik jemput di gerbang UKSW/trotoar
+     tugu) tidak boleh dipilih lagi: sudah di sini. */
+  function gojekDestHere(opt, destId) {
+    if (!opt.fromPickup) return opt.base && opt.base.id === destId;
+    if (!selectedNpc) return false;
+    var dropPt = destId === "uksw" ? [-4, -345]
+      : destId === "tugu" ? [232.3, -172]
+      : destId === "stadion" ? [-118.7, -202]
+      : [gojekBaseById("alun").bikeX, gojekBaseById("alun").bikeZ];
+    return Math.hypot(selectedNpc.x - dropPt[0], selectedNpc.z - dropPt[1]) < 26;
+  }
   function startGojek(destId) {
     var opt = gojekChoice || (selectedNpc ? nearestGojekOption(selectedNpc) : null);
     if (!opt || !opt.canGojek || !selectedNpc || playerBike || passengerRide) return;
-    if (!opt.fromPickup && destId === opt.base.id) return;
+    if (gojekDestHere(opt, destId)) return;
     var bike = opt.bike, driver = opt.driver, me = selectedNpc;
     var route, built = null;
     if (opt.fromPickup) {
@@ -11227,7 +11315,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     { id: "tugu", label: "Tugu Jam Tamansari", mapLabel: "Tugu Jam", lx: 0, ly: 30, align: "center",
       x: 222, z: -184, rot: 2.72, groundY: 0 },
     { id: "uksw", label: "UKSW Diponegoro", mapLabel: "UKSW", lx: 0, ly: 30, align: "center",
-      x: -16, z: -370, rot: Math.PI, groundY: 0 }
+      x: -24, z: -372, rot: Math.PI, groundY: 0 } // lajur masuk gerbang, bebas pilar tengah
   ];
   var MAP_BOUNDS = { minX: -345, maxX: 355, minZ: -560, maxZ: 180 };
   var minimapOverview = false; // false: mengikuti player di tengah
@@ -11326,8 +11414,13 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     ctx.arc(pr.x(TUGU.x), pr.y(TUGU.z), Math.max(2.5, 5.5 * pr.scale), 0, Math.PI * 2);
     ctx.fillStyle = "#d9a83c"; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = "#6e4526"; ctx.stroke();
-    // kampus UKSW: lapangan tengah, balairung barat, gedung utara,
-    // perpustakaan timur laut, FEB selatan, gerbang di Diponegoro
+    // kampus UKSW: lahan mengikuti Diponegoro, jalan masuk dua
+    // lajur, lapangan tengah, balairung barat, Gedung E utara-timur,
+    // Gedung B barat laut, perpustakaan timur laut, FEB barat
+    // jalan masuk, gerbang di Diponegoro
+    poly(UKSW_LAND, "#7fae5e", null, 1, true);
+    ctx.fillStyle = "#d9c096";
+    ctx.fillRect(pr.x(-29), pr.y(-417), 26 * pr.scale, 61 * pr.scale); // jalan masuk
     ctx.fillStyle = "#63ac47";
     ctx.fillRect(pr.x(-80), pr.y(-487), 110 * pr.scale, 70 * pr.scale);
     ctx.strokeStyle = "rgba(255,255,255,.9)";
@@ -11336,9 +11429,9 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     ctx.fillStyle = "#3fa8a0"; // balairung kaca
     ctx.fillRect(pr.x(-123), pr.y(-471), 22 * pr.scale, 38 * pr.scale);
     ctx.fillStyle = "#f2e8d2";
-    ctx.fillRect(pr.x(-57), pr.y(-522), 64 * pr.scale, 20 * pr.scale);  // Gedung E
+    ctx.fillRect(pr.x(-34), pr.y(-522), 64 * pr.scale, 20 * pr.scale);  // Gedung E utara-timur
     ctx.fillRect(pr.x(-119), pr.y(-519), 42 * pr.scale, 18 * pr.scale); // Gedung B
-    ctx.fillRect(pr.x(6), pr.y(-402), 44 * pr.scale, 20 * pr.scale);    // Gedung FEB
+    ctx.fillRect(pr.x(-68), pr.y(-406), 20 * pr.scale, 40 * pr.scale);  // Gedung FEB barat jalan masuk
     ctx.fillStyle = "#d8c49a";
     ctx.fillRect(pr.x(43), pr.y(-514), 30 * pr.scale, 32 * pr.scale);   // Perpustakaan
     ctx.strokeStyle = "#173f4f"; ctx.lineWidth = 1.5;
@@ -11838,12 +11931,16 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
   document.getElementById("btn-view-uksw").addEventListener("click", function () {
     sndClick();
     cityFollow = null;
-    // kamera dari tenggara: gerbang, lapangan tengah, Balairung barat,
-    // Gedung E utara, Perpustakaan timur laut
-    cityCamGoal.tx = UKSW.x; cityCamGoal.ty = 6; cityCamGoal.tz = UKSW.z;
-    cityCamGoal.az = cityCam.az + wrapAngle(-0.72 - cityCam.az);
-    cityCamGoal.polar = 0.98;
-    cityCamGoal.dist = isPortrait() ? 205 : 175;
+    // kamera dari tenggara (az +0,72: kamera di timur-selatan target):
+    // gerbang, FEB barat jalan masuk, lapangan tengah, fasad kaca
+    // timur Balairung, Gedung E utara-timur, Perpustakaan timur laut
+    // portrait FOV kota sempit: jarak 505 supaya seluruh kampus
+    // (gerbang sampai perpustakaan) utuh di bingkai HP 390px,
+    // target digeser selatan supaya gerbang tidak tertutup panel
+    cityCamGoal.tx = 2; cityCamGoal.ty = 4; cityCamGoal.tz = -442;
+    cityCamGoal.az = cityCam.az + wrapAngle(0.75 - cityCam.az);
+    cityCamGoal.polar = 0.9;
+    cityCamGoal.dist = isPortrait() ? 505 : 205;
     refreshChips();
   });
   // pointerdown (bukan click) supaya Lompat/Menyapa bisa ditekan jari lain
@@ -12091,7 +12188,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
     if (st.playerModel) {
       lastPlayer = { model: st.playerModel, name: st.playerName || null,
         x: isFinite(st.x) ? clamp(st.x, -345, 355) : PLAYER_SPAWN.x,
-        z: isFinite(st.z) ? clamp(st.z, -355, 180) : PLAYER_SPAWN.z,
+        z: isFinite(st.z) ? clamp(st.z, -560, 180) : PLAYER_SPAWN.z, // UKSW sampai z -548 tidak terpotong
         rot: isFinite(st.rot) ? st.rot : PLAYER_SPAWN.rot };
     }
     if (!bootLoadingHold) {
@@ -12390,6 +12487,7 @@ addBoxSolid(-136, -320, 12.7, 24.7, 0, 5.2, 0, false); // bangunan atap biru pad
   // kait verifikasi (baca-saja): layar, player, bola, kawasan, posisi
   window.__miniNusantara = {
     bgmZoneAt: bgmZoneAt,
+    ukswLand: UKSW_LAND,
     bikeFootprintAllowed: bikeFootprintAllowed,
     bikePoseAllowed: bikePoseAllowed,
     asphaltPointAllowed: asphaltPointAllowed,
